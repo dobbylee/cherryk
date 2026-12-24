@@ -15,6 +15,7 @@ import type {
   CorrectionInput,
   CorrectionResponse,
 } from "@/lib/contracts/correction";
+import { describeRequestError } from "./usage-error-message";
 
 type FormStatus = "idle" | "loading";
 
@@ -93,7 +94,7 @@ export function useCorrectionWorkspace() {
     } catch (error) {
       if (correctionRequestIdRef.current === requestId) {
         setMessage(
-          error instanceof Error ? error.message : "Correction failed.",
+          describeRequestError(error, "correction", "Correction failed."),
         );
       }
     } finally {
@@ -129,7 +130,7 @@ export function useCorrectionWorkspace() {
       }
     } catch (error) {
       if (correctionRequestIdRef.current === requestId) {
-        setMessage(error instanceof Error ? error.message : "OCR failed.");
+        setMessage(describeRequestError(error, "ocr", "OCR failed."));
       }
     } finally {
       if (correctionRequestIdRef.current === requestId) {

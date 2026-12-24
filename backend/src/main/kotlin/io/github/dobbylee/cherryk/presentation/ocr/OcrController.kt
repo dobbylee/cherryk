@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude
 import io.github.dobbylee.cherryk.application.ocr.OcrApplicationException
 import io.github.dobbylee.cherryk.application.ocr.OcrApplicationService
 import io.github.dobbylee.cherryk.application.ocr.OcrUpload
+import io.github.dobbylee.cherryk.application.usage.UsageCapacityReachedException
 import io.github.dobbylee.cherryk.application.usage.UsageLimitExceededException
 import io.github.dobbylee.cherryk.presentation.auth.CurrentUserResolver
 import jakarta.servlet.http.HttpServletRequest
@@ -59,6 +60,8 @@ class OcrController(
             } catch (exception: OcrApplicationException) {
                 throw exception
             } catch (exception: UsageLimitExceededException) {
+                throw exception
+            } catch (exception: UsageCapacityReachedException) {
                 throw exception
             } catch (exception: RuntimeException) {
                 throw OcrUnavailableException(exception)

@@ -3,6 +3,8 @@ package io.github.dobbylee.cherryk.application.usage
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -10,6 +12,7 @@ import java.time.ZoneOffset
 class DailyUsageQuotaService(
     private val store: UsageReservationStore,
     private val limitPolicy: DailyUsageLimitPolicy,
+    private val globalLimitPolicy: GlobalDailyUsageLimitPolicy,
     private val clock: Clock,
 ) : UsageQuota {
     @Transactional
@@ -26,20 +29,46 @@ class DailyUsageQuotaService(
         }
         val now = clock.instant()
         val usageDate = LocalDate.ofInstant(now, ZoneOffset.UTC)
-        val reservationId =
-            store.tryReserve(
-                userId = userId,
-                usageDate = usageDate,
-                feature = feature,
-                units = units,
-                limit = limit,
-                now = now,
-            ) ?: throw UsageLimitExceededException(feature)
-        return UsageReservation(
-            id = reservationId,
-            feature = feature,
-            units = units,
-        )
+        val globalLimit = globalLimitPolicy.limitFor(feature)
+        if (globalLimit <= 0 || units > globalLimit) {
+            throw capacityReached(feature, usageDate, now)
+        }
+        // The store increments the user and global counters in one transaction
+        // and rolls both back when either limit would be exceeded.
+        return when (
+            val outcome =
+                store.tryReserve(
+                    userId = userId,
+                    usageDate = usageDate,
+                    feature = feature,
+                    units = units,
+                    limit = limit,
+                    globalLimit = globalLimit,
+                    now = now,
+                )
+        ) {
+            is UsageReserveOutcome.Reserved ->
+                UsageReservation(
+                    id = outcome.reservationId,
+                    feature = feature,
+                    units = units,
+                )
+            UsageReserveOutcome.UserLimitReached ->
+                throw UsageLimitExceededException(feature)
+            UsageReserveOutcome.GlobalCapacityReached ->
+                throw capacityReached(feature, usageDate, now)
+        }
+    }
+
+    private fun capacityReached(
+        feature: UsageFeature,
+        usageDate: LocalDate,
+        now: Instant,
+    ): UsageCapacityReachedException {
+        val nextUsageDay = usageDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()
+        val remainingMillis = Duration.between(now, nextUsageDay).toMillis()
+        val retryAfterSeconds = maxOf(1, (remainingMillis + 999) / 1000)
+        return UsageCapacityReachedException(feature, retryAfterSeconds)
     }
 
     @Transactional

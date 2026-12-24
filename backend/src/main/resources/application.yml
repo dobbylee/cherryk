@@ -88,6 +88,9 @@ cherryk:
     daily-limits:
       correction: ${DAILY_CORRECTION_LIMIT:20}
       ocr: ${DAILY_OCR_LIMIT:10}
+    global-daily-limits:
+      correction: ${GLOBAL_DAILY_CORRECTION_LIMIT:500}
+      ocr: ${GLOBAL_DAILY_OCR_LIMIT:200}
 
 management:
   endpoints:

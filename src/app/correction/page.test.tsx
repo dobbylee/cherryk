@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiRequestError } from "@/lib/api/client";
 import CorrectionPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -110,5 +111,56 @@ describe("CorrectionPage request transitions", () => {
       "value",
       originalText,
     );
+  });
+
+  it("explains service-wide capacity separately from the learner limit", async () => {
+    mocks.submitCorrection
+      .mockRejectedValueOnce(
+        new ApiRequestError(
+          "Daily correction limit reached. Try again tomorrow.",
+          429,
+          "daily_limit_reached",
+        ),
+      )
+      .mockRejectedValueOnce(
+        new ApiRequestError(
+          "CherryK has reached today's correction capacity. Please try again later.",
+          503,
+          "usage_capacity_reached",
+        ),
+      );
+    render(<CorrectionPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Review correction/i }));
+    expect(
+      await screen.findByText(
+        "Daily correction limit reached. Try again tomorrow.",
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Review correction/i }));
+    expect(
+      await screen.findByText(/today's correction capacity for all learners/),
+    ).toBeTruthy();
+  });
+
+  it("explains OCR capacity with a typing fallback", async () => {
+    mocks.extractKoreanTextFromImage.mockRejectedValueOnce(
+      new ApiRequestError(
+        "CherryK has reached today's photo upload capacity. Please try again later.",
+        503,
+        "usage_capacity_reached",
+      ),
+    );
+    render(<CorrectionPage />);
+
+    fireEvent.change(screen.getByLabelText("Choose handwriting photo"), {
+      target: {
+        files: [new File(["image"], "writing.jpg", { type: "image/jpeg" })],
+      },
+    });
+    expect(
+      await screen.findByText(/You can still type your Korean text/),
+    ).toBeTruthy();
   });
 });

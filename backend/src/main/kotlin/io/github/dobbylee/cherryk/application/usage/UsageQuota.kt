@@ -49,6 +49,24 @@ fun interface DailyUsageLimitPolicy {
     fun limitFor(feature: UsageFeature): Long
 }
 
+/**
+ * Service-wide daily unit budget per feature, summed across all users. A
+ * non-positive budget blocks the feature entirely (fail-closed).
+ */
+fun interface GlobalDailyUsageLimitPolicy {
+    fun limitFor(feature: UsageFeature): Long
+}
+
+sealed interface UsageReserveOutcome {
+    data class Reserved(
+        val reservationId: Long,
+    ) : UsageReserveOutcome
+
+    data object UserLimitReached : UsageReserveOutcome
+
+    data object GlobalCapacityReached : UsageReserveOutcome
+}
+
 interface UsageReservationStore {
     fun tryReserve(
         userId: Long,
@@ -56,8 +74,9 @@ interface UsageReservationStore {
         feature: UsageFeature,
         units: Long,
         limit: Long,
+        globalLimit: Long,
         now: Instant,
-    ): Long?
+    ): UsageReserveOutcome
 
     fun tryCommit(
         reservationId: Long,
@@ -84,6 +103,13 @@ class UsageLimitExceededException(
     val code = "daily_limit_reached"
 }
 
+class UsageCapacityReachedException(
+    val feature: UsageFeature,
+    val retryAfterSeconds: Long,
+) : RuntimeException(feature.capacityMessage) {
+    val code = "usage_capacity_reached"
+}
+
 class UsageReservationStateException(
     message: String,
 ) : RuntimeException(message)
@@ -98,4 +124,16 @@ private val UsageFeature.limitMessage: String
             UsageFeature.SPEECH_TRANSCRIPTION,
             UsageFeature.PRONUNCIATION_ASSESSMENT,
             -> "Daily voice practice limit reached. Try again tomorrow."
+        }
+
+private val UsageFeature.capacityMessage: String
+    get() =
+        when (this) {
+            UsageFeature.CORRECTION ->
+                "CherryK has reached today's correction capacity. Please try again later."
+            UsageFeature.OCR ->
+                "CherryK has reached today's photo upload capacity. Please try again later."
+            UsageFeature.SPEECH_TRANSCRIPTION,
+            UsageFeature.PRONUNCIATION_ASSESSMENT,
+            -> "CherryK has reached today's voice practice capacity. Please try again later."
         }

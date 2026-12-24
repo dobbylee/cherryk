@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "dailyLimitReached": {
+    "status": 429,
+    "retryAfter": false,
+    "body": {
+      "error": {
+        "code": "daily_limit_reached",
+        "message": "Daily correction limit reached. Try again tomorrow."
+      }
+    }
+  },
+  "usageCapacityReached": {
+    "status": 503,
+    "retryAfter": true,
+    "body": {
+      "error": {
+        "code": "usage_capacity_reached",
+        "message": "CherryK has reached today's correction capacity. Please try again later."
+      }
+    }
+  }
+}

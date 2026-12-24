@@ -41,6 +41,42 @@ previous image still starts, but a request that names a rejected quiz id directl
 returns `500` instead of `404` until the newer image is redeployed. No data is lost
 and learner recommendations are unaffected.
 
+## AI usage limits
+
+Corrections and OCR reserve usage before the provider call and release it when the
+call fails. Limits are counted per UTC day.
+
+| Scope        | Variables                                                 | Default   | When exceeded                                   |
+| ------------ | --------------------------------------------------------- | --------- | ----------------------------------------------- |
+| Per user     | `DAILY_CORRECTION_LIMIT`, `DAILY_OCR_LIMIT`               | 20 / 10   | `429 daily_limit_reached`                       |
+| Service-wide | `GLOBAL_DAILY_CORRECTION_LIMIT`, `GLOBAL_DAILY_OCR_LIMIT` | 500 / 200 | `503 usage_capacity_reached` with `Retry-After` |
+
+`V12__global_usage_budget.sql` adds `global_usage_counters` and seeds it from the
+existing per-user counters. The user counter, the service-wide counter, and the
+reservation change in one transaction, so a rejected request leaves no partial
+state. A missing or non-positive service-wide limit blocks that feature.
+
+- To raise capacity, raise the variable and redeploy. Do not lower or delete
+  `global_usage_counters` rows with SQL: the release of an in-flight request then
+  fails and that user loses the unit for the day.
+- When the service-wide limit is reached the feature stays blocked for every user
+  until the next UTC day. Nothing alerts on it yet; the `503` responses are the only
+  signal until metrics and alerts ship.
+- If a release that includes V12 is rolled back and later redeployed, the previous
+  image counted only per-user usage, so that UTC day's service-wide counter is too
+  low until midnight UTC. It corrects itself the next day. To correct it sooner,
+  run the following against Production only with explicit approval:
+
+  ```sql
+  INSERT INTO global_usage_counters (usage_date, feature, units, updated_at)
+  SELECT usage_date, feature, sum(units), now()
+  FROM usage_counters
+  WHERE usage_date = (now() AT TIME ZONE 'UTC')::date
+  GROUP BY usage_date, feature
+  ON CONFLICT (usage_date, feature)
+  DO UPDATE SET units = EXCLUDED.units, updated_at = EXCLUDED.updated_at;
+  ```
+
 ## Local development
 
 From the repository root:

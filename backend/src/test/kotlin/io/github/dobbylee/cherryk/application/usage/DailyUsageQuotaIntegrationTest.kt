@@ -24,6 +24,7 @@ import kotlin.test.assertIs
     properties = [
         "cherryk.usage.daily-limits.ocr=10",
         "cherryk.usage.daily-limits.speech_transcription=60",
+        "cherryk.usage.global-daily-limits.speech_transcription=100000",
     ],
 )
 @Import(FixedUsageClockConfiguration::class)

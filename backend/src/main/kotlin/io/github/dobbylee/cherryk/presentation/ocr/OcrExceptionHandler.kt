@@ -1,9 +1,11 @@
 package io.github.dobbylee.cherryk.presentation.ocr
 
 import io.github.dobbylee.cherryk.application.ocr.OcrApplicationException
+import io.github.dobbylee.cherryk.application.usage.UsageCapacityReachedException
 import io.github.dobbylee.cherryk.application.usage.UsageLimitExceededException
 import io.github.dobbylee.cherryk.platform.web.ApiErrorResponse
 import io.github.dobbylee.cherryk.platform.web.apiError
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -50,6 +52,15 @@ class OcrExceptionHandler {
             exception.code,
             exception.message.orEmpty(),
         )
+
+    @ExceptionHandler(UsageCapacityReachedException::class)
+    fun usageCapacityReached(
+        exception: UsageCapacityReachedException,
+    ): ResponseEntity<ApiErrorResponse> =
+        ResponseEntity
+            .status(HttpStatus.SERVICE_UNAVAILABLE)
+            .header(HttpHeaders.RETRY_AFTER, exception.retryAfterSeconds.toString())
+            .body(apiError(exception.code, exception.message.orEmpty()))
 
     @ExceptionHandler(MaxUploadSizeExceededException::class)
     fun imageTooLarge(): ResponseEntity<ApiErrorResponse> =

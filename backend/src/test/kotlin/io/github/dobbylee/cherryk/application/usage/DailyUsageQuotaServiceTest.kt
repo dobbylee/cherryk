@@ -14,11 +14,12 @@ class DailyUsageQuotaServiceTest {
 
     @Test
     fun `uses the UTC date and configured feature units`() {
-        val store = RecordingUsageStore(reservationId = 41)
+        val store = RecordingUsageStore(outcome = UsageReserveOutcome.Reserved(41))
         val service =
             DailyUsageQuotaService(
                 store = store,
                 limitPolicy = DailyUsageLimitPolicy { 60 },
+                globalLimitPolicy = GlobalDailyUsageLimitPolicy { 500 },
                 clock = clock,
             )
 
@@ -36,6 +37,7 @@ class DailyUsageQuotaServiceTest {
                 feature = UsageFeature.SPEECH_TRANSCRIPTION,
                 units = 30,
                 limit = 60,
+                globalLimit = 500,
                 now = clock.instant(),
             ),
             store.reserveCalls.single(),
@@ -48,11 +50,12 @@ class DailyUsageQuotaServiceTest {
 
     @Test
     fun `rejects disabled exhausted and invalid usage before a provider can run`() {
-        val disabledStore = RecordingUsageStore(reservationId = 1)
+        val disabledStore = RecordingUsageStore(outcome = UsageReserveOutcome.Reserved(1))
         val disabledService =
             DailyUsageQuotaService(
                 store = disabledStore,
                 limitPolicy = DailyUsageLimitPolicy { 0 },
+                globalLimitPolicy = GlobalDailyUsageLimitPolicy { 500 },
                 clock = clock,
             )
         assertFailsWith<UsageLimitExceededException> {
@@ -62,8 +65,9 @@ class DailyUsageQuotaServiceTest {
 
         val exhaustedService =
             DailyUsageQuotaService(
-                store = RecordingUsageStore(reservationId = null),
+                store = RecordingUsageStore(outcome = UsageReserveOutcome.UserLimitReached),
                 limitPolicy = DailyUsageLimitPolicy { 10 },
+                globalLimitPolicy = GlobalDailyUsageLimitPolicy { 500 },
                 clock = clock,
             )
         assertFailsWith<UsageLimitExceededException> {
@@ -76,10 +80,82 @@ class DailyUsageQuotaServiceTest {
             exhaustedService.reserve(0, UsageFeature.OCR, 1)
         }
     }
+
+    @Test
+    fun `non-positive global budget blocks the feature before any counter changes`() {
+        for (globalLimit in listOf(0L, -1L)) {
+            val store = RecordingUsageStore(outcome = UsageReserveOutcome.Reserved(1))
+            val service =
+                DailyUsageQuotaService(
+                    store = store,
+                    limitPolicy = DailyUsageLimitPolicy { 10 },
+                    globalLimitPolicy = GlobalDailyUsageLimitPolicy { globalLimit },
+                    clock = clock,
+                )
+
+            val exception =
+                assertFailsWith<UsageCapacityReachedException> {
+                    service.reserve(7, UsageFeature.CORRECTION, 1)
+                }
+
+            assertEquals("usage_capacity_reached", exception.code)
+            assertEquals(0, store.reserveCalls.size)
+        }
+    }
+
+    @Test
+    fun `user limit is reported before the global budget`() {
+        val store = RecordingUsageStore(outcome = UsageReserveOutcome.Reserved(1))
+        val service =
+            DailyUsageQuotaService(
+                store = store,
+                limitPolicy = DailyUsageLimitPolicy { 0 },
+                globalLimitPolicy = GlobalDailyUsageLimitPolicy { 0 },
+                clock = clock,
+            )
+
+        assertFailsWith<UsageLimitExceededException> {
+            service.reserve(7, UsageFeature.OCR, 1)
+        }
+        assertEquals(0, store.reserveCalls.size)
+    }
+
+    @Test
+    fun `global capacity outcome maps to a distinct error retryable at the next UTC day`() {
+        val service =
+            DailyUsageQuotaService(
+                store = RecordingUsageStore(outcome = UsageReserveOutcome.GlobalCapacityReached),
+                limitPolicy = DailyUsageLimitPolicy { 10 },
+                globalLimitPolicy = GlobalDailyUsageLimitPolicy { 200 },
+                clock = clock,
+            )
+
+        val exception =
+            assertFailsWith<UsageCapacityReachedException> {
+                service.reserve(7, UsageFeature.OCR, 1)
+            }
+
+        assertEquals(UsageFeature.OCR, exception.feature)
+        assertEquals(1, exception.retryAfterSeconds)
+
+        val morningService =
+            DailyUsageQuotaService(
+                store = RecordingUsageStore(outcome = UsageReserveOutcome.GlobalCapacityReached),
+                limitPolicy = DailyUsageLimitPolicy { 10 },
+                globalLimitPolicy = GlobalDailyUsageLimitPolicy { 200 },
+                clock = Clock.fixed(Instant.parse("2026-07-25T12:00:00.500Z"), ZoneOffset.UTC),
+            )
+        assertEquals(
+            43200,
+            assertFailsWith<UsageCapacityReachedException> {
+                morningService.reserve(7, UsageFeature.OCR, 1)
+            }.retryAfterSeconds,
+        )
+    }
 }
 
 private class RecordingUsageStore(
-    private val reservationId: Long?,
+    private val outcome: UsageReserveOutcome,
 ) : UsageReservationStore {
     val reserveCalls = mutableListOf<ReserveCall>()
 
@@ -89,10 +165,11 @@ private class RecordingUsageStore(
         feature: UsageFeature,
         units: Long,
         limit: Long,
+        globalLimit: Long,
         now: Instant,
-    ): Long? {
-        reserveCalls += ReserveCall(userId, usageDate, feature, units, limit, now)
-        return reservationId
+    ): UsageReserveOutcome {
+        reserveCalls += ReserveCall(userId, usageDate, feature, units, limit, globalLimit, now)
+        return outcome
     }
 
     override fun tryCommit(
@@ -114,5 +191,6 @@ private data class ReserveCall(
     val feature: UsageFeature,
     val units: Long,
     val limit: Long,
+    val globalLimit: Long,
     val now: Instant,
 )
