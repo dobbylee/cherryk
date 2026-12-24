@@ -38,4 +38,31 @@ describe("Next Spring backend routing", () => {
       createNextConfig("https://user:secret@api.example.test"),
     ).toThrow(/HTTPS origin/);
   });
+
+  it("keeps the default Vercel config without standalone output", () => {
+    for (const output of [undefined, "", "  "]) {
+      const config = createNextConfig("https://api.example.test", output);
+
+      expect(Object.keys(config).sort()).toEqual(["rewrites", "typedRoutes"]);
+      expect(config).not.toHaveProperty("output");
+      expect(config.typedRoutes).toBe(true);
+    }
+  });
+
+  it("enables standalone output only when explicitly requested", async () => {
+    const config = createNextConfig("https://api.example.test", "standalone");
+    const defaultConfig = createNextConfig("https://api.example.test");
+
+    expect(config.output).toBe("standalone");
+    expect(config.typedRoutes).toBe(true);
+    await expect(config.rewrites?.()).resolves.toEqual(
+      await defaultConfig.rewrites?.(),
+    );
+  });
+
+  it("rejects unsupported output modes", () => {
+    expect(() =>
+      createNextConfig("https://api.example.test", "export"),
+    ).toThrow(/NEXT_OUTPUT/);
+  });
 });

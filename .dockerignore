@@ -1,0 +1,34 @@
+# Build context for Dockerfile.frontend only. backend/Dockerfile builds with
+# ./backend as its context and uses backend/.dockerignore instead.
+
+# Secrets and local-only notes
+**/.env
+**/.env.*
+**/*.pem
+local/
+
+# Not part of the frontend image
+backend/
+ops/
+agent-harness/
+.git/
+.github/
+.claude/
+.codex/
+.idea/
+compose.yaml
+Dockerfile.frontend
+.dockerignore
+
+# Build output and dependencies
+**/node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+**/.DS_Store
+**/*.log

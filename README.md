@@ -90,3 +90,26 @@ cherryk/
 ├── agent-harness/           # 프로젝트 결정과 리뷰 기준
 └── .github/workflows/       # CI와 exact-SHA backend 배포 workflow
 ```
+
+## 프런트 컨테이너 빌드(이식성 확인용, 현재 미배포)
+
+Production 프런트엔드는 Vercel에서 그대로 배포한다. `Dockerfile.frontend`는 필요할 때
+자체 서버(ARM64 Linux, Nginx 뒤)로 옮길 수 있는지만 확인하며, CI는 `preview` 푸시와
+수동 실행에서 linux/amd64·arm64 이미지를 빌드만 하고 게시하거나 배포하지 않는다.
+
+```bash
+docker build -f Dockerfile.frontend \
+  --build-arg SPRING_BACKEND_ORIGIN=https://api.example.com \
+  -t cherryk-web .
+docker run --rm -p 127.0.0.1:3100:3000 cherryk-web
+```
+
+- `NEXT_OUTPUT=standalone`은 이미지 빌드 안에서만 켜진다. 변수가 없으면 Next 설정은
+  Vercel 빌드와 같다.
+- `SPRING_BACKEND_ORIGIN`은 Next rewrite에 빌드 시점에 고정되므로 환경마다 이미지를
+  다시 빌드한다. 런타임에서 덮어쓰지 않는다. 덮어쓰면 API 프록시 대상은 그대로인 채
+  관리자 권한 확인만 다른 origin으로 세션 쿠키를 보낸다.
+- `CHERRYK_MAINTENANCE_MODE`, `CHERRYK_MAINTENANCE_BYPASS_TOKEN`은 `docker run -e`로
+  넘기는 런타임 변수다.
+- 루트 `.dockerignore`가 `.env*`, `local/`, `backend/`, `.git` 등을 빌드 컨텍스트에서
+  제외한다. 백엔드 이미지는 `./backend` 컨텍스트와 `backend/.dockerignore`를 그대로 쓴다.

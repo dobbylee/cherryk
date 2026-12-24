@@ -1,8 +1,11 @@
 import type { NextConfig } from "next";
 import { normalizeSpringBackendOrigin } from "./src/lib/springBackendOrigin";
 
+const STANDALONE_OUTPUT = "standalone";
+
 export function createNextConfig(
   configuredSpringBackendOrigin: string | undefined,
+  configuredOutput?: string,
 ): NextConfig {
   const springBackendOrigin = normalizeSpringBackendOrigin(
     configuredSpringBackendOrigin,
@@ -13,7 +16,15 @@ export function createNextConfig(
     );
   }
 
+  // Vercel builds leave NEXT_OUTPUT unset; only the portable container build
+  // opts into a standalone server bundle.
+  const output = configuredOutput?.trim();
+  if (output && output !== STANDALONE_OUTPUT) {
+    throw new Error(`NEXT_OUTPUT must be "${STANDALONE_OUTPUT}" or unset.`);
+  }
+
   return {
+    ...(output ? { output: STANDALONE_OUTPUT } : {}),
     typedRoutes: true,
     async rewrites() {
       return {
@@ -34,6 +45,7 @@ export function createNextConfig(
   };
 }
 
-const nextConfig = () => createNextConfig(process.env.SPRING_BACKEND_ORIGIN);
+const nextConfig = () =>
+  createNextConfig(process.env.SPRING_BACKEND_ORIGIN, process.env.NEXT_OUTPUT);
 
 export default nextConfig;

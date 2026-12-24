@@ -78,3 +78,42 @@ jobs:
         if: steps.preview-verification.outputs.reuse != 'true'
       - run: pnpm verify
         if: steps.preview-verification.outputs.reuse != 'true'
+
+  frontend-container:
+    name: Frontend Container Build (${{ matrix.platform }})
+    # Portability check only: never pushes or deploys. Skipped on main pushes so
+    # it cannot change the main CI result that Deploy Backend waits for.
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/preview') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      # v7.0.0
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Build frontend image without publishing
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -Eeuo pipefail
+
+          docker build \
+            --file Dockerfile.frontend \
+            --platform "$PLATFORM" \
+            --build-arg SPRING_BACKEND_ORIGIN=http://127.0.0.1:8080 \
+            --tag "cherryk-frontend:${GITHUB_SHA}" \
+            .
+          docker image inspect "cherryk-frontend:${GITHUB_SHA}" \
+            --format 'Built {{.Os}}/{{.Architecture}} image: {{.Size}} bytes'

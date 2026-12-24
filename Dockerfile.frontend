@@ -1,0 +1,51 @@
+# Portable Next.js frontend image. Production still deploys the frontend on
+# Vercel; this image only proves the frontend can move to a self-hosted server.
+#
+# SPRING_BACKEND_ORIGIN is baked into the Next rewrites at build time, so build
+# one image per environment:
+#   docker build -f Dockerfile.frontend \
+#     --build-arg SPRING_BACKEND_ORIGIN=https://api.example.com -t cherryk-web .
+
+ARG NODE_IMAGE=node:24-trixie-slim
+
+FROM ${NODE_IMAGE} AS deps
+WORKDIR /app
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+
+FROM ${NODE_IMAGE} AS build
+WORKDIR /app
+ARG SPRING_BACKEND_ORIGIN
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_OUTPUT=standalone \
+    SPRING_BACKEND_ORIGIN=${SPRING_BACKEND_ORIGIN}
+RUN corepack enable
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN : "${SPRING_BACKEND_ORIGIN:?build arg SPRING_BACKEND_ORIGIN is required}" \
+    && pnpm build
+
+FROM ${NODE_IMAGE} AS runtime
+WORKDIR /app
+ARG SPRING_BACKEND_ORIGIN
+# The admin layout reads SPRING_BACKEND_ORIGIN at request time; keep it equal to
+# the origin baked into the rewrites and do not override it at runtime.
+# Maintenance variables stay runtime-only.
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0 \
+    SPRING_BACKEND_ORIGIN=${SPRING_BACKEND_ORIGIN}
+
+# App files stay root-owned; the runtime user may only write the Next cache.
+COPY --from=build /app/public ./public
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
+RUN mkdir -p .next/cache && chown node:node .next/cache
+
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]
