@@ -12,7 +12,14 @@ const eslintConfig = [
     rules: { "cherryk/module-boundaries": "error" },
   },
   {
-    ignores: [".next/**", "out/**", "build/**", "dist/**", "coverage/**"],
+    ignores: [
+      ".next/**",
+      "out/**",
+      "build/**",
+      "dist/**",
+      "coverage/**",
+      ".claude/worktrees/**",
+    ],
   },
 ];
 

@@ -7,6 +7,10 @@ local/
 # macOS
 .DS_Store
 
+# Claude Code (local state; agents/ and settings.json are shared)
+.claude/worktrees/
+.claude/settings.local.json
+
 # Dependencies
 node_modules/
 .gradle/
