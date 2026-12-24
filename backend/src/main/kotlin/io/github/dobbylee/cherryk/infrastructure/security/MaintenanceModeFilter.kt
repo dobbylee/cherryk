@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseCookie
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.web.filter.OncePerRequestFilter
 import tools.jackson.databind.ObjectMapper
 import java.security.MessageDigest
@@ -35,7 +36,7 @@ class MaintenanceModeFilter(
             return
         }
 
-        if (!isProtectedApiPath(request.requestURI) || hasOperatorBypass(request)) {
+        if (!isProtectedApiPath(request) || hasOperatorBypass(request)) {
             filterChain.doFilter(request, response)
             return
         }
@@ -48,13 +49,8 @@ class MaintenanceModeFilter(
         )
     }
 
-    private fun isProtectedApiPath(path: String): Boolean =
-        isAtOrBelow(path, "/api/auth") || isAtOrBelow(path, "/api/v1")
-
-    private fun isAtOrBelow(
-        path: String,
-        basePath: String,
-    ): Boolean = path == basePath || path.startsWith("$basePath/")
+    // Match decoded path segments as routing does; requestURI keeps percent-encoding.
+    private fun isProtectedApiPath(request: HttpServletRequest): Boolean = PROTECTED_API_PATHS.any { it.matches(request) }
 
     private fun handleBypassRequest(
         request: HttpServletRequest,
@@ -174,5 +170,7 @@ class MaintenanceModeFilter(
         const val BYPASS_PATH = "/api/maintenance/bypass"
         const val MINIMUM_BYPASS_TOKEN_LENGTH = 32
         val BYPASS_COOKIE_MAX_AGE: Duration = Duration.ofHours(8)
+        val PROTECTED_API_PATHS =
+            listOf("/api/auth/**", "/api/v1/**").map(PathPatternRequestMatcher.withDefaults()::matcher)
     }
 }

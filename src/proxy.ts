@@ -39,12 +39,14 @@ export const proxy = createMaintenanceProxy({
   bypassToken: process.env.CHERRYK_MAINTENANCE_BYPASS_TOKEN,
 });
 
+// Rewrites match paths case-insensitively, but proxy matchers do not.
 export const config = {
-  matcher: ["/api/:path*"],
+  matcher: ["/:api([aA][pP][iI])/:path*"],
 };
 
 function isProtectedApiPath(pathname: string) {
-  return isAtOrBelow(pathname, "/api/auth") || isAtOrBelow(pathname, "/api/v1");
+  const path = pathname.toLowerCase();
+  return isAtOrBelow(path, "/api/auth") || isAtOrBelow(path, "/api/v1");
 }
 
 function isAtOrBelow(pathname: string, basePath: string) {

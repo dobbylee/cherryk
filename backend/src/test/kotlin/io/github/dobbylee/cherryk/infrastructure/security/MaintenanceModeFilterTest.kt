@@ -55,6 +55,25 @@ class MaintenanceModeFilterTest {
     }
 
     @Test
+    fun `write-frozen mode blocks percent-encoded paths that routing decodes`() {
+        for (
+            path in listOf(
+                "/api/%761/corrections",
+                "/%61pi/v1/corrections",
+                "/api/%61uth/login/google",
+            )
+        ) {
+            val response = MockHttpServletResponse()
+            val chain = MockFilterChain()
+
+            maintenanceFilter().doFilter(request("GET", path), response, chain)
+
+            assertThat(chain.request).describedAs(path).isNull()
+            assertThat(response.status).describedAs(path).isEqualTo(503)
+        }
+    }
+
+    @Test
     fun `write-frozen mode allows health and non-API paths`() {
         for (
             request in listOf(

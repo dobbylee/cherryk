@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
-import { createMaintenanceProxy } from "./proxy";
+import { config, createMaintenanceProxy } from "./proxy";
 
 const BYPASS_TOKEN = "test-maintenance-token-with-32-characters";
 
@@ -35,6 +36,19 @@ describe("Production maintenance proxy", () => {
   it.each(["/api/auth", "/api/auth/callback/google"])(
     "blocks the complete auth flow at %s because reads can write session state",
     async (path) => {
+      const response = await invoke(path, "GET");
+
+      expect(response.status).toBe(503);
+    },
+  );
+
+  it.each(["/API/v1/corrections", "/api/V1/corrections", "/Api/Auth/login"])(
+    "blocks %s because rewrites match paths case-insensitively",
+    async (path) => {
+      expect(
+        unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path }),
+      ).toBe(true);
+
       const response = await invoke(path, "GET");
 
       expect(response.status).toBe(503);
