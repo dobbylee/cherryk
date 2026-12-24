@@ -1,7 +1,9 @@
 package io.github.dobbylee.cherryk.application.ocr
 
+import io.github.dobbylee.cherryk.application.usage.FakeUsageRateLimiter
 import io.github.dobbylee.cherryk.application.usage.UsageFeature
 import io.github.dobbylee.cherryk.application.usage.UsageQuota
+import io.github.dobbylee.cherryk.application.usage.UsageRateLimitedException
 import io.github.dobbylee.cherryk.application.usage.UsageReservation
 import io.github.dobbylee.cherryk.infrastructure.image.Java2dOcrImageNormalizer
 import org.junit.jupiter.api.Test
@@ -19,6 +21,7 @@ class OcrApplicationServiceTest {
         val service =
             OcrApplicationService(
                 imageNormalizer = Java2dOcrImageNormalizer(),
+                rateLimiter = FakeUsageRateLimiter(),
                 usageQuota = RecordingUsageQuota(events),
                 provider =
                     OcrProvider { image ->
@@ -50,6 +53,7 @@ class OcrApplicationServiceTest {
         val service =
             OcrApplicationService(
                 imageNormalizer = Java2dOcrImageNormalizer(),
+                rateLimiter = FakeUsageRateLimiter(),
                 usageQuota =
                     object : UsageQuota {
                         override fun reserve(
@@ -109,6 +113,7 @@ class OcrApplicationServiceTest {
         val service =
             OcrApplicationService(
                 imageNormalizer = Java2dOcrImageNormalizer(),
+                rateLimiter = FakeUsageRateLimiter(),
                 usageQuota =
                     object : UsageQuota {
                         override fun reserve(
@@ -140,6 +145,7 @@ class OcrApplicationServiceTest {
         val service =
             OcrApplicationService(
                 imageNormalizer = Java2dOcrImageNormalizer(),
+                rateLimiter = FakeUsageRateLimiter(),
                 usageQuota = RecordingUsageQuota(events),
                 provider =
                     OcrProvider {
@@ -167,6 +173,7 @@ class OcrApplicationServiceTest {
         val service =
             OcrApplicationService(
                 imageNormalizer = Java2dOcrImageNormalizer(),
+                rateLimiter = FakeUsageRateLimiter(),
                 usageQuota = RecordingUsageQuota(events),
                 provider = OcrProvider { throw timeout },
             )
@@ -186,6 +193,7 @@ class OcrApplicationServiceTest {
         val service =
             OcrApplicationService(
                 imageNormalizer = Java2dOcrImageNormalizer(),
+                rateLimiter = FakeUsageRateLimiter(),
                 usageQuota = RecordingUsageQuota(),
                 provider =
                     OcrProvider {
@@ -202,6 +210,35 @@ class OcrApplicationServiceTest {
             "Some characters could not be read with confidence. Please review and edit the extracted text.",
             result.note,
         )
+    }
+
+    @Test
+    fun `rate limit rejects before image decoding usage reservation and provider`() {
+        val events = mutableListOf<String>()
+        val service =
+            OcrApplicationService(
+                imageNormalizer =
+                    OcrImageNormalizer {
+                        events += "normalize"
+                        error("Must not decode a rate-limited image.")
+                    },
+                rateLimiter = FakeUsageRateLimiter(events, rejectWithRetryAfterSeconds = 10),
+                usageQuota = RecordingUsageQuota(events),
+                provider =
+                    OcrProvider {
+                        events += "provider"
+                        OcrResult("unused")
+                    },
+            )
+
+        val actual =
+            assertFailsWith<UsageRateLimitedException> {
+                service.extract(1, OcrUpload(createJpeg(), "image/jpeg"))
+            }
+
+        assertEquals("rate_limited", actual.code)
+        assertEquals(10, actual.retryAfterSeconds)
+        assertEquals(listOf("rate_limit"), events)
     }
 }
 

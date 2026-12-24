@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.presentation.ocr
 import io.github.dobbylee.cherryk.application.ocr.OcrApplicationException
 import io.github.dobbylee.cherryk.application.usage.UsageCapacityReachedException
 import io.github.dobbylee.cherryk.application.usage.UsageLimitExceededException
+import io.github.dobbylee.cherryk.application.usage.UsageRateLimitedException
 import io.github.dobbylee.cherryk.platform.web.ApiErrorResponse
 import io.github.dobbylee.cherryk.platform.web.apiError
 import org.springframework.http.HttpHeaders
@@ -52,6 +53,15 @@ class OcrExceptionHandler {
             exception.code,
             exception.message.orEmpty(),
         )
+
+    @ExceptionHandler(UsageRateLimitedException::class)
+    fun usageRateLimited(
+        exception: UsageRateLimitedException,
+    ): ResponseEntity<ApiErrorResponse> =
+        ResponseEntity
+            .status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, exception.retryAfterSeconds.toString())
+            .body(apiError(exception.code, exception.message.orEmpty()))
 
     @ExceptionHandler(UsageCapacityReachedException::class)
     fun usageCapacityReached(

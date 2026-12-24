@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.presentation
 import io.github.dobbylee.cherryk.application.usage.UsageCapacityReachedException
 import io.github.dobbylee.cherryk.application.usage.UsageFeature
 import io.github.dobbylee.cherryk.application.usage.UsageLimitExceededException
+import io.github.dobbylee.cherryk.application.usage.UsageRateLimitedException
 import io.github.dobbylee.cherryk.presentation.correction.CorrectionExceptionHandler
 import io.github.dobbylee.cherryk.presentation.ocr.OcrExceptionHandler
 import org.junit.jupiter.api.Test
@@ -42,6 +43,19 @@ class UsageErrorContractTest {
         assertEquals(503, ocrResponse.statusCode.value())
         assertEquals("7", ocrResponse.headers.getFirst(HttpHeaders.RETRY_AFTER))
         assertEquals("usage_capacity_reached", ocrResponse.body?.error?.code)
+    }
+
+    @Test
+    fun `rate limit response matches the shared fixture with Retry-After`() {
+        val response =
+            correctionHandler.usageRateLimited(UsageRateLimitedException(UsageFeature.CORRECTION, 10))
+        assertMatches("rateLimited", response)
+        assertEquals("10", response.headers.getFirst(HttpHeaders.RETRY_AFTER))
+
+        val ocrResponse = ocrHandler.usageRateLimited(UsageRateLimitedException(UsageFeature.OCR, 3))
+        assertEquals(429, ocrResponse.statusCode.value())
+        assertEquals("3", ocrResponse.headers.getFirst(HttpHeaders.RETRY_AFTER))
+        assertEquals("rate_limited", ocrResponse.body?.error?.code)
     }
 
     private fun assertMatches(

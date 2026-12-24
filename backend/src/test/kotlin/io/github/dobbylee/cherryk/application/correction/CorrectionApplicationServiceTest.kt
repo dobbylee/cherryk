@@ -1,7 +1,10 @@
 package io.github.dobbylee.cherryk.application.correction
 
+import io.github.dobbylee.cherryk.application.usage.FakeUsageRateLimiter
 import io.github.dobbylee.cherryk.application.usage.UsageFeature
 import io.github.dobbylee.cherryk.application.usage.UsageQuota
+import io.github.dobbylee.cherryk.application.usage.UsageRateLimitedException
+import io.github.dobbylee.cherryk.application.usage.UsageRateLimiter
 import io.github.dobbylee.cherryk.application.usage.UsageReservation
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
@@ -114,6 +117,7 @@ class CorrectionApplicationServiceTest {
         var persistenceCalls = 0
         val service =
             CorrectionApplicationService(
+                rateLimiter = FakeUsageRateLimiter(),
                 usageQuota =
                     object : UsageQuota {
                         override fun reserve(
@@ -226,6 +230,7 @@ class CorrectionApplicationServiceTest {
         val releaseFailure = IllegalStateException("Release failed.")
         val service =
             CorrectionApplicationService(
+                rateLimiter = FakeUsageRateLimiter(),
                 usageQuota =
                     object : UsageQuota {
                         override fun reserve(
@@ -253,6 +258,34 @@ class CorrectionApplicationServiceTest {
 
         assertSame(providerFailure, actual)
         assertEquals(listOf(releaseFailure), actual.suppressedExceptions.toList())
+    }
+
+    @Test
+    fun `rate limit rejects before the usage reservation and provider call`() {
+        val events = mutableListOf<String>()
+        val service =
+            service(
+                events = events,
+                rateLimiter = FakeUsageRateLimiter(events, rejectWithRetryAfterSeconds = 10),
+            )
+
+        val actual =
+            assertFailsWith<UsageRateLimitedException> {
+                service.correct(userId = 7, request = correctionRequest())
+            }
+
+        assertEquals("rate_limited", actual.code)
+        assertEquals(listOf("rate_limit"), events)
+    }
+
+    @Test
+    fun `allowed requests pass the rate limit before reserving usage`() {
+        val events = mutableListOf<String>()
+        val service = service(events = events, rateLimiter = FakeUsageRateLimiter(events))
+
+        service.correct(userId = 7, request = correctionRequest())
+
+        assertEquals(listOf("rate_limit", "reserve", "provider", "persist", "commit"), events)
     }
 }
 
@@ -302,7 +335,9 @@ private fun service(
     persistence: CorrectionPersistence = RecordingCorrectionPersistence(events),
     providerOutput: CorrectionResult = validCorrectionResult(),
     providerFailure: RuntimeException? = null,
+    rateLimiter: UsageRateLimiter = FakeUsageRateLimiter(),
 ) = CorrectionApplicationService(
+    rateLimiter = rateLimiter,
     usageQuota = RecordingCorrectionUsageQuota(events),
     provider =
         CorrectionProvider {

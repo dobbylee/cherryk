@@ -163,4 +163,36 @@ describe("CorrectionPage request transitions", () => {
       await screen.findByText(/You can still type your Korean text/),
     ).toBeTruthy();
   });
+
+  it("asks the learner to slow down when rate limited", async () => {
+    mocks.submitCorrection.mockRejectedValueOnce(
+      new ApiRequestError(
+        "Too many correction requests. Please wait a moment and try again.",
+        429,
+        "rate_limited",
+      ),
+    );
+    mocks.extractKoreanTextFromImage.mockRejectedValueOnce(
+      new ApiRequestError(
+        "Too many photo uploads. Please wait a moment and try again.",
+        429,
+        "rate_limited",
+      ),
+    );
+    render(<CorrectionPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Review correction/i }));
+    expect(
+      await screen.findByText(/sending corrections a little too quickly/),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Choose handwriting photo"), {
+      target: {
+        files: [new File(["image"], "writing.jpg", { type: "image/jpeg" })],
+      },
+    });
+    expect(
+      await screen.findByText(/uploading photos a little too quickly/),
+    ).toBeTruthy();
+  });
 });

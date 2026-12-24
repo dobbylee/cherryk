@@ -46,6 +46,8 @@ import kotlin.test.assertEquals
     properties = [
         "cherryk.usage.daily-limits.correction=10",
         "cherryk.usage.daily-limits.ocr=10",
+        "cherryk.usage.rate-limits-per-minute.correction=1",
+        "cherryk.usage.rate-limits-per-minute.ocr=1",
     ],
 )
 @AutoConfigureMockMvc
@@ -108,6 +110,47 @@ class UsageProtectionEndpointIntegrationTest(
         assertEquals(1, ocrProvider.callCount)
         assertEquals(1, globalUnits(UsageFeature.OCR))
         assertEquals(0, userUnits(second.id, UsageFeature.OCR))
+    }
+
+    @Test
+    fun `correction rate limit returns 429 with Retry-After and creates no reservation`() {
+        val user = createUser()
+
+        mockMvc.perform(correctionRequest(user.subject)).andExpect(status().isOk)
+        mockMvc
+            .perform(correctionRequest(user.subject))
+            .andExpect(status().isTooManyRequests)
+            .andExpect(header().string(HttpHeaders.RETRY_AFTER, "60"))
+            .andExpect(jsonPath("$.error.code").value("rate_limited"))
+            .andExpect(
+                jsonPath("$.error.message")
+                    .value("Too many correction requests. Please wait a moment and try again."),
+            )
+
+        assertEquals(1, correctionProvider.callCount)
+        assertEquals(1, reservationCount(user.id))
+        assertEquals(1, userUnits(user.id, UsageFeature.CORRECTION))
+        assertEquals(1, globalUnits(UsageFeature.CORRECTION))
+    }
+
+    @Test
+    fun `ocr rate limit returns 429 with Retry-After and creates no reservation`() {
+        val user = createUser()
+
+        mockMvc.perform(ocrRequest(user.subject)).andExpect(status().isOk)
+        mockMvc
+            .perform(ocrRequest(user.subject))
+            .andExpect(status().isTooManyRequests)
+            .andExpect(header().string(HttpHeaders.RETRY_AFTER, "60"))
+            .andExpect(jsonPath("$.error.code").value("rate_limited"))
+            .andExpect(
+                jsonPath("$.error.message")
+                    .value("Too many photo uploads. Please wait a moment and try again."),
+            )
+
+        assertEquals(1, ocrProvider.callCount)
+        assertEquals(1, reservationCount(user.id))
+        assertEquals(1, userUnits(user.id, UsageFeature.OCR))
     }
 
     @Test

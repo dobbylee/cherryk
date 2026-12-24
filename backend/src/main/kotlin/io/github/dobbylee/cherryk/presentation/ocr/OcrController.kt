@@ -6,6 +6,7 @@ import io.github.dobbylee.cherryk.application.ocr.OcrApplicationService
 import io.github.dobbylee.cherryk.application.ocr.OcrUpload
 import io.github.dobbylee.cherryk.application.usage.UsageCapacityReachedException
 import io.github.dobbylee.cherryk.application.usage.UsageLimitExceededException
+import io.github.dobbylee.cherryk.application.usage.UsageRateLimitedException
 import io.github.dobbylee.cherryk.presentation.auth.CurrentUserResolver
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.MediaType
@@ -62,6 +63,8 @@ class OcrController(
             } catch (exception: UsageLimitExceededException) {
                 throw exception
             } catch (exception: UsageCapacityReachedException) {
+                throw exception
+            } catch (exception: UsageRateLimitedException) {
                 throw exception
             } catch (exception: RuntimeException) {
                 throw OcrUnavailableException(exception)

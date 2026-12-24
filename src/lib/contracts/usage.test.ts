@@ -22,10 +22,12 @@ describe("usage error contract fixtures", () => {
     }
   });
 
-  it("separates the learner limit from service capacity", () => {
+  it("separates learner limits from service capacity", () => {
     expect(fixtures.dailyLimitReached.status).toBe(429);
     expect(fixtures.dailyLimitReached.retryAfter).toBe(false);
     expect(fixtures.usageCapacityReached.status).toBe(503);
     expect(fixtures.usageCapacityReached.retryAfter).toBe(true);
+    expect(fixtures.rateLimited.status).toBe(429);
+    expect(fixtures.rateLimited.retryAfter).toBe(true);
   });
 });

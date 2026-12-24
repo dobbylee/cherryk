@@ -56,6 +56,14 @@ existing per-user counters. The user counter, the service-wide counter, and the
 reservation change in one transaction, so a rejected request leaves no partial
 state. A missing or non-positive service-wide limit blocks that feature.
 
+A per-account token bucket also limits each feature to
+`CORRECTION_RATE_LIMIT_PER_MINUTE` and `OCR_RATE_LIMIT_PER_MINUTE` requests (default
+6 each). It runs before the reservation, so a rejected request reserves nothing and
+calls no provider, and it answers `429 rate_limited` with `Retry-After`. The buckets
+live in memory: they reset on restart and assume a single backend instance, so
+running more instances multiplies the effective limit. A value of `0` blocks the
+feature.
+
 - To raise capacity, raise the variable and redeploy. Do not lower or delete
   `global_usage_counters` rows with SQL: the release of an in-flight request then
   fails and that user loses the unit for the day.

@@ -7,6 +7,7 @@ import io.github.dobbylee.cherryk.application.correction.CorrectionOutputExcepti
 import io.github.dobbylee.cherryk.application.correction.CorrectionRequest
 import io.github.dobbylee.cherryk.application.usage.UsageCapacityReachedException
 import io.github.dobbylee.cherryk.application.usage.UsageLimitExceededException
+import io.github.dobbylee.cherryk.application.usage.UsageRateLimitedException
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.github.dobbylee.cherryk.presentation.auth.CurrentUserResolver
@@ -54,6 +55,8 @@ class CorrectionController(
             } catch (exception: UsageLimitExceededException) {
                 throw exception
             } catch (exception: UsageCapacityReachedException) {
+                throw exception
+            } catch (exception: UsageRateLimitedException) {
                 throw exception
             } catch (exception: RuntimeException) {
                 throw CorrectionUnavailableException(exception)

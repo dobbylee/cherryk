@@ -2,6 +2,7 @@ package io.github.dobbylee.cherryk.application.correction
 
 import io.github.dobbylee.cherryk.application.usage.UsageFeature
 import io.github.dobbylee.cherryk.application.usage.UsageQuota
+import io.github.dobbylee.cherryk.application.usage.UsageRateLimiter
 import io.github.dobbylee.cherryk.application.usage.UsageReservation
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
@@ -26,6 +27,7 @@ data class CorrectionApplicationResult(
 
 @Service
 class CorrectionApplicationService(
+    private val rateLimiter: UsageRateLimiter,
     private val usageQuota: UsageQuota,
     private val provider: CorrectionProvider,
     private val outputGuard: CorrectionOutputGuard,
@@ -36,6 +38,7 @@ class CorrectionApplicationService(
         userId: Long,
         request: CorrectionRequest,
     ): CorrectionApplicationResult {
+        rateLimiter.acquire(userId, UsageFeature.CORRECTION)
         val reservation = usageQuota.reserve(userId, UsageFeature.CORRECTION, 1)
         val applicationResult =
             try {

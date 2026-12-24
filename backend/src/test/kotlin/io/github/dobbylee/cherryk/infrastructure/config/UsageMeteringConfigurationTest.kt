@@ -31,4 +31,17 @@ class UsageMeteringConfigurationTest {
         // Features without a configured budget are blocked.
         assertEquals(0, policy.limitFor(UsageFeature.SPEECH_TRANSCRIPTION))
     }
+
+    @Test
+    fun `rejects negative rate limits and blocks features without one`() {
+        assertFailsWith<IllegalArgumentException> {
+            UsageMeteringProperties(rateLimitsPerMinute = mapOf("ocr" to -1))
+        }
+        val policy =
+            UsageMeteringConfiguration().usageRateLimitPolicy(
+                UsageMeteringProperties(rateLimitsPerMinute = mapOf("correction" to 6)),
+            )
+        assertEquals(6, policy.requestsPerMinuteFor(UsageFeature.CORRECTION))
+        assertEquals(0, policy.requestsPerMinuteFor(UsageFeature.OCR))
+    }
 }

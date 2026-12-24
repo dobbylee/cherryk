@@ -19,5 +19,15 @@
         "message": "CherryK has reached today's correction capacity. Please try again later."
       }
     }
+  },
+  "rateLimited": {
+    "status": 429,
+    "retryAfter": true,
+    "body": {
+      "error": {
+        "code": "rate_limited",
+        "message": "Too many correction requests. Please wait a moment and try again."
+      }
+    }
   }
 }

@@ -2,6 +2,7 @@ package io.github.dobbylee.cherryk.application.ocr
 
 import io.github.dobbylee.cherryk.application.usage.UsageFeature
 import io.github.dobbylee.cherryk.application.usage.UsageQuota
+import io.github.dobbylee.cherryk.application.usage.UsageRateLimiter
 import io.github.dobbylee.cherryk.application.usage.UsageReservation
 import org.springframework.stereotype.Service
 
@@ -13,6 +14,7 @@ data class OcrUpload(
 @Service
 class OcrApplicationService(
     private val imageNormalizer: OcrImageNormalizer,
+    private val rateLimiter: UsageRateLimiter,
     private val usageQuota: UsageQuota,
     private val provider: OcrProvider,
 ) {
@@ -21,6 +23,8 @@ class OcrApplicationService(
         upload: OcrUpload,
     ): OcrResult {
         validate(upload)
+        // Rate limit before image decoding and before the usage reservation.
+        rateLimiter.acquire(userId, UsageFeature.OCR)
         val normalizedImage =
             try {
                 imageNormalizer.normalize(upload.bytes)
