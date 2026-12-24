@@ -42,7 +42,7 @@ describe("legal pages and footer", () => {
       "retained on OCI in the Chuncheon region for no more than 7 days",
     );
     expect(markup).toContain(
-      "one encrypted copy is kept in OCI Object Storage",
+      "an encrypted copy may also be kept in OCI Object Storage in the same region",
     );
     expect(markup).toContain("administrator-only access");
     expect(markup).toContain("to confirm that a backup can be recovered");

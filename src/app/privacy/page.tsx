@@ -98,9 +98,9 @@ export default function PrivacyPage() {
               access metadata such as IP, path, time, status, and user agent is
               retained for no more than 30 days. PostgreSQL logical backups are
               retained on OCI in the Chuncheon region for no more than 7 days
-              and are not used for ordinary processing. One copy stays on the
-              database server with administrator-only access, and one encrypted
-              copy is kept in OCI Object Storage.
+              and are not used for ordinary processing. Backups stay on the
+              database server with administrator-only access, and an encrypted
+              copy may also be kept in OCI Object Storage in the same region.
             </dd>
             <dd>
               <strong>Contact:</strong> Oracle Korea privacy representative,
