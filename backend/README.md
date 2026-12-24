@@ -210,7 +210,219 @@ continues to replace only `backend` with `--no-deps`.
 `pg_dump` from the running container every day at 03:30 KST through the root-owned
 systemd timer. It validates each archive with `pg_restore --list`, retains it mode
 `600` under `/opt/cherryk/backups/postgres`, and removes archives older than 7 days.
-These are host-local recovery copies, not off-host disaster recovery.
+The host-local copies serve fast restores. Once the off-host transfer below is
+installed and its first run is verified, each verified archive also has an
+encrypted copy in OCI Object Storage, so losing the disk or the instance no longer
+loses every backup. Until then, the host-local copies are the only backups.
+
+### Off-host encrypted backups
+
+`ops/offsite-backup-postgres.sh` runs as
+`/usr/local/sbin/cherryk-postgres-offsite-backup` from
+`cherryk-postgres-offsite-backup.service`. The backup service drop-in
+`ops/cherryk-postgres-backup-offsite.conf` starts it through `OnSuccess=`, so it
+runs only after the local backup succeeds. A failed transfer marks only the
+off-host unit as failed and never touches the local archives. The script:
+
+- selects the newest `cherryk-<UTC timestamp>.dump` and fails if it is older than
+  26 hours, then checks it again with `pg_restore --list`;
+- encrypts it on the server with `age -r <public recipient>`. The private key is
+  never stored on the server;
+- uploads `postgres/<upload UTC timestamp>-<random>/<archive>.age` once with
+  `--auth instance_principal`, `--no-multipart`, `--no-overwrite`, and
+  `--content-md5`, so the server stores no long-lived OCI credentials. Each run
+  has its own upload prefix, so a retry after a failed verification uploads a new
+  object;
+- lists the object and fails unless its size and MD5 match the encrypted file;
+- lists every `postgres/` object and fails if the oldest is more than 132 hours
+  (5.5 days) old, which means the lifecycle rule is not deleting copies;
+- removes the encrypted temporary file under the unit's private `/tmp` whether it
+  succeeds or fails. It never deletes remote objects.
+
+Missing tools or settings, invalid values, stale archives, encryption errors, and
+upload or verification failures all exit non-zero. Check with
+`systemctl is-failed cherryk-postgres-offsite-backup.service` or
+`systemctl --failed`. Alerts will build on this unit state.
+
+Remote retention belongs to the bucket lifecycle rule, not to the script, which
+has no delete permission. This runbook assumes the lifecycle job runs about once a
+day and rounds modification times up to a whole UTC day. That behavior was not
+confirmed against OCI, so step 8 measures it. Under that assumption a 3-day delete
+rule removes the scheduled 18:30 UTC upload after about 4.2 days and an off-schedule
+upload within about 5 days. The script uploads archives up to 26 hours old by
+default, so the oldest copy is about 6 days past its dump at worst.
+
+The retention check runs once a day, right after the upload, so a scheduled copy is
+always a multiple of 24 hours old when it is checked. The 132-hour limit therefore
+fails on day 6 when the rule has stopped, one day before the published 7-day
+expiry. `CHERRYK_OFFSITE_MAX_REMOTE_AGE_HOURS` cannot be raised to 144 or more. A
+failed check does not delete anything: an operator must fix the rule or delete the
+old objects with their own credentials that day.
+
+Known limits until alerts exist:
+
+- Retention is by age, not by count. If uploads stop, the lifecycle rule still
+  deletes, and no off-host copy is left about 4 to 5 days after the last upload.
+  Uploads stop silently when systemd ignores `OnSuccess=`, or when the local backup
+  fails and so never starts the off-host unit. The retention check leaves one day to
+  act, so check both units every day until a failed-unit alert exists:
+  `systemctl --failed` and the date of the newest `verified` line in
+  `journalctl -u cherryk-postgres-offsite-backup.service`.
+- After losing the server, copy the newest object out within about 4 days of the
+  last upload, before the lifecycle rule removes it.
+- Containers on the host can reach the instance metadata service and obtain the
+  same instance principal. With the policy in step 3 that allows listing object
+  names, sizes, and times and creating new objects in the bucket, but not reading,
+  replacing, or deleting copies. Objects created outside `postgres/` are not
+  expired by the rule.
+- `age` does not authenticate the sender. Anyone who knows the public recipient and
+  can create objects could plant a newer-looking object, so during a real recovery
+  do not trust only the newest object: compare its Flyway version and row counts
+  with an earlier one.
+- A disaster-recovery runbook that restores Production from an off-host copy is not
+  written yet.
+
+Operator setup, in order. Each step is an OCI or server change that needs approval.
+Do not start until the revised privacy notice described under "Restore rehearsal"
+is deployed, because the current notice describes only backups on the host:
+
+1. Create a private Standard-tier bucket, for example `cherryk-postgres-offsite`, in
+   `ap-chuncheon-1`. Leave object versioning disabled, add no retention rules, and
+   avoid the Archive and Infrequent Access tiers because they carry minimum
+   retention periods. Note the Object Storage namespace with `oci os ns get`.
+2. Authorize lifecycle deletes and add the rule:
+
+   ```text
+   Allow service objectstorage-ap-chuncheon-1 to manage object-family in compartment <compartment>
+   ```
+
+   ```bash
+   cat > lifecycle.json <<'JSON'
+   [{"name": "expire-postgres-backups", "action": "DELETE", "timeAmount": 3,
+     "timeUnit": "DAYS", "isEnabled": true,
+     "objectNameFilter": {"inclusionPrefixes": ["postgres/"]}}]
+   JSON
+   oci os object-lifecycle-policy put --bucket-name cherryk-postgres-offsite --items file://lifecycle.json
+   oci os object-lifecycle-policy get --bucket-name cherryk-postgres-offsite
+   ```
+
+   The put replaces the bucket's whole lifecycle policy and asks for confirmation
+   unless `--force` is given. Check the rule field names and this command against
+   the current OCI CLI reference before running them. They were not confirmed when
+   this runbook was written.
+
+3. Create a dynamic group, for example `cherryk-production-backup`, that matches
+   only the Production instance:
+   `ALL {instance.id = '<Production instance OCID>'}`. Grant it create and inspect
+   access to that bucket only:
+
+   ```text
+   Allow dynamic-group cherryk-production-backup to manage objects in compartment <compartment> where all {target.bucket.name = 'cherryk-postgres-offsite', any {request.permission = 'OBJECT_CREATE', request.permission = 'OBJECT_INSPECT'}}
+   ```
+
+   `PutObject` needs `OBJECT_CREATE` for a new name. `ListObjects` needs
+   `OBJECT_INSPECT`. Without `OBJECT_READ`, `OBJECT_OVERWRITE`, and `OBJECT_DELETE`,
+   a compromised server cannot download, replace, or delete existing copies.
+   Multipart uploads would also need `OBJECT_OVERWRITE` and `OBJECT_READ`, which is
+   why the script disables them. In tenancies that use identity domains, a group
+   outside the default domain is written as `dynamic-group '<domain>'/'<name>'`.
+
+4. On a trusted operator machine, not the server, run
+   `age-keygen -o cherryk-backup.agekey`. Keep that file mode `600` in the operator
+   password manager plus one offline copy. `age-keygen -y cherryk-backup.agekey` prints the
+   public `age1...` recipient, which is the only key material the server receives.
+   Losing the private key makes every off-host copy unrecoverable.
+5. On the server, install `age` from the distribution packages and the OCI CLI into
+   a root-owned virtual environment, for example
+   `python3 -m venv /opt/oci-cli && /opt/oci-cli/bin/pip install oci-cli==<version>`,
+   then link `/opt/oci-cli/bin/oci` to `/usr/local/bin/oci`. Pin the version, because
+   root runs this tool, and record it. Re-run step 7 after any upgrade. Confirm
+   `systemctl --version` reports 249 or later for `OnSuccess=`.
+6. Create root-owned `/opt/cherryk/postgres-offsite-backup.env` with mode `600`:
+
+   ```text
+   CHERRYK_OFFSITE_OCI_NAMESPACE=<namespace>
+   CHERRYK_OFFSITE_OCI_BUCKET=cherryk-postgres-offsite
+   CHERRYK_OFFSITE_OCI_REGION=ap-chuncheon-1
+   CHERRYK_OFFSITE_AGE_RECIPIENT=age1...
+   ```
+
+7. Install the script and the off-host unit, then run one transfer manually:
+
+   ```bash
+   sudo install -o root -g root -m 755 ops/offsite-backup-postgres.sh /usr/local/sbin/cherryk-postgres-offsite-backup
+   sudo install -o root -g root -m 644 ops/cherryk-postgres-offsite-backup.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl start cherryk-postgres-offsite-backup.service
+   systemctl status cherryk-postgres-offsite-backup.service
+   ```
+
+   The journal of the off-host unit must end with the
+   `Off-host PostgreSQL backup verified` line. That line also confirms the CLI
+   output fields that the size, checksum, and retention checks read. Then, from the
+   server with `--auth instance_principal`, confirm that `oci os object get`, a
+   second `oci os object put --force` to the same name, and `oci os object delete`
+   on the uploaded object are all refused. If the delete succeeds, the policy is too
+   broad: fix it and upload again, because that copy is gone.
+
+   Only after both checks pass, connect it to the daily backup:
+
+   ```bash
+   sudo install -d -o root -g root -m 755 /etc/systemd/system/cherryk-postgres-backup.service.d
+   sudo install -o root -g root -m 644 ops/cherryk-postgres-backup-offsite.conf /etc/systemd/system/cherryk-postgres-backup.service.d/offsite.conf
+   sudo systemctl daemon-reload
+   ```
+
+8. Confirm the trigger, because systemd older than 249 ignores `OnSuccess=` with
+   only a warning. `systemctl show -p OnSuccess cherryk-postgres-backup.service`
+   must name `cherryk-postgres-offsite-backup.service`. After the next 03:30 KST
+   run, `journalctl -u cherryk-postgres-offsite-backup.service --since today` must
+   show a verified upload. Then record the day on which the first upload actually
+   disappears. If it is still listed on day 6, delete it with operator credentials
+   and correct the lifecycle rule before day 7.
+
+### Restore rehearsal
+
+`ops/restore-rehearsal-postgres.sh <archive.dump>` or
+`ops/restore-rehearsal-postgres.sh <archive.dump.age> --identity <age key>`
+restores into a disposable `postgres:18.6` container named
+`cherryk-restore-rehearsal-<id>`. It uses a new volume with the same name,
+`--network none`, and no published ports. It refuses names that already exist and
+removes only the container and volume that carry its own run token. It prints the
+latest successful Flyway version, the row count of every `public` table, and the
+elapsed time. It removes the container, the volume, and the decrypted temporary
+file on every exit. `pg_restore` diagnostics are suppressed because they can quote
+row data. The identity file must not be readable by group or others.
+
+The privacy notice currently says a backup is not restored except for disaster
+recovery or a legal requirement, and describes only root-only backups on the host.
+Do not rehearse with a Production backup, and do not install the off-host transfer,
+until a revised notice that covers encrypted off-host copies and recoverability
+checks is deployed. Until then, rehearse only with synthetic data.
+
+Once that is in place, run the rehearsal monthly and after every migration release.
+Backups must stay on OCI, so use a temporary OCI instance in the same region. Never
+use a personal machine, and never the Production host, which must not hold the
+private key. Fetch the object directly on the temporary instance, not through
+another machine: either a pre-authenticated request for that single object that
+expires within the hour, or a dynamic group for the temporary instance with
+`OBJECT_READ` on the bucket that is removed afterwards. Do not put a long-lived API
+key on the instance. Run the script, then delete the downloaded copy and the
+identity file. Terminate the instance with its boot volume, for example
+`oci compute instance terminate --instance-id <id> --preserve-boot-volume false`,
+and confirm that no boot volume is left in the compartment. A kept boot volume
+would hold decrypted Production data with no expiry. The temporary instance may
+fall outside the free tier, so each rehearsal needs approval for that usage.
+
+If the script was killed, confirm that
+`docker ps -a --filter label=cherryk.restore-rehearsal=true` and
+`docker volume ls --filter label=cherryk.restore-rehearsal=true` are empty, and
+remove any `cherryk-restore.*` directory under the temporary directory, because it
+holds the decrypted archive.
+
+Record the date, object name, Flyway version, elapsed time, and result in the
+operations log. Do not record row data. The elapsed time is the measured restore
+time. A failed rehearsal is an incident: fix it before the next release.
 
 The retired Neon source, Vercel integration, cutover package, and migration-only
 libpq service file were removed after the retention period and checks of the

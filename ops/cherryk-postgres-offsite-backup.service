@@ -1,0 +1,14 @@
+[Unit]
+Description=CherryK encrypted off-host PostgreSQL backup
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/cherryk/postgres-offsite-backup.env
+ExecStart=/usr/local/sbin/cherryk-postgres-offsite-backup
+PrivateTmp=yes
+NoNewPrivileges=yes
+UMask=0077
+TimeoutStartSec=1h
