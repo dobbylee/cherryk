@@ -108,7 +108,7 @@ export default function TermsPage() {
       <PolicySection title="Contact">
         <p>
           For questions about CherryK or these terms, email{` `}
-          <a href="mailto:leekw1245@gmail.com">leekw1245@gmail.com</a>.
+          <a href="mailto:admin@cherryk.kr">admin@cherryk.kr</a>.
         </p>
       </PolicySection>
     </PolicyPage>

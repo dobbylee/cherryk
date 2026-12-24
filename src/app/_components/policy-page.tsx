@@ -35,7 +35,7 @@ export function PolicyPage({
             <h1 className="page-title mt-3">{title}</h1>
             <p className="page-description mt-4 max-w-2xl">{description}</p>
             <p className="mt-4 text-xs font-semibold tracking-wide text-[var(--muted)] uppercase">
-              Effective August 20, 2026
+              Effective December 24, 2026
             </p>
           </div>
 

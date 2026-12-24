@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <PolicyPage
-      description="This notice explains what CherryK processes when you sign in, use handwriting OCR, request a correction, or practice a quiz."
+      description="This notice explains what CherryK processes when you sign in, use handwriting OCR, request a correction, practice a quiz, or contact us."
       eyebrow="Your data"
       title="Privacy Notice"
     >
@@ -18,7 +18,7 @@ export default function PrivacyPage() {
           CherryK is responsible for the personal data described in this notice.
           For privacy questions or requests to access, correct, or delete your
           data, contact CherryK privacy support at{` `}
-          <a href="mailto:leekw1245@gmail.com">leekw1245@gmail.com</a>.
+          <a href="mailto:admin@cherryk.kr">admin@cherryk.kr</a>.
         </p>
       </PolicySection>
 
@@ -28,7 +28,8 @@ export default function PrivacyPage() {
             <strong>Account data:</strong> your Google account identifier,
             display name, email address, email verification status, profile
             image, and the information needed to maintain your signed-in
-            session.
+            session. CherryK also records your learner level and last sign-in
+            time.
           </li>
           <li>
             <strong>Learning content:</strong> Korean text you type or confirm
@@ -39,8 +40,19 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Service usage:</strong> daily correction and OCR usage
-            counts, plus anonymous website analytics such as the page, referrer,
-            country, device type, operating system, and browser.
+            counts, the time and status of each correction or OCR request, plus
+            anonymous website analytics such as the page, referrer, approximate
+            location (country, region, and city), device type, operating system,
+            and browser.
+          </li>
+          <li>
+            <strong>Request metadata:</strong> IP address, request path, time,
+            status, and browser user agent, used to deliver and secure the
+            service.
+          </li>
+          <li>
+            <strong>Support messages:</strong> your email address and the
+            content of any message you send to our contact address.
           </li>
         </ul>
       </PolicySection>
@@ -49,17 +61,18 @@ export default function PrivacyPage() {
         <p>
           We process this information to authenticate your account, provide the
           OCR or correction you request, show reviewed practice, remember
-          learning progress, enforce usage limits, secure the service, and
-          understand aggregate website reliability and use. We do not sell your
-          personal data.
+          learning progress, enforce usage limits, respond to your messages and
+          privacy requests, secure the service, and understand aggregate website
+          reliability and use. We do not sell your personal data.
         </p>
       </PolicySection>
 
       <PolicySection title="Google sign-in and domestic processing">
         <p>
-          Google handles the sign-in flow and, with your approval, returns the
-          account information listed above to CherryK. Google processes the
-          sign-in interaction under its own{` `}
+          Google handles the sign-in flow and, with your approval, returns your
+          account identifier, display name, email address, email verification
+          status, and profile image to CherryK. Google processes the sign-in
+          interaction under its own{` `}
           <a href="https://policies.google.com/privacy">Privacy Policy</a>.
         </p>
         <dl className="policy-details">
@@ -121,8 +134,9 @@ export default function PrivacyPage() {
       <PolicySection title="Overseas processing and storage">
         <p>
           The following transfers are necessary to provide the requested service
-          or operate CherryK. Data is sent through encrypted connections when
-          you use the relevant feature.
+          or operate CherryK. Data for service features is sent through
+          encrypted connections when you use them. Encryption of email you send
+          us also depends on your email provider.
         </p>
         <dl className="policy-details">
           <div>
@@ -138,9 +152,10 @@ export default function PrivacyPage() {
             <dd>
               <strong>Retention:</strong> CherryK sends{` `}
               <code>store: false</code>, so no Responses application state is
-              kept. OpenAI may retain content in abuse-monitoring logs for up to
-              30 days, or longer when legally required. API data is not used to
-              train models by default.
+              kept. OpenAI&apos;s prompt cache may hold encrypted data derived
+              from a request for up to 24 hours. OpenAI may retain content in
+              abuse-monitoring logs for up to 30 days, or longer when legally
+              required. API data is not used to train models by default.
             </dd>
             <dd>
               <strong>Contact:</strong>
@@ -156,9 +171,9 @@ export default function PrivacyPage() {
               same-origin routing to the CherryK backend. Vercel transiently
               handles request IP, headers, path, session cookie, and request
               content such as correction text or an OCR image. Anonymous
-              analytics use page, referrer, country, device, OS, browser, and
-              event time and are not linked to your CherryK account or IP
-              address.
+              analytics use page, referrer, approximate location (country,
+              region, and city), device, OS, browser, and event time and are not
+              linked to your CherryK account or IP address.
             </dd>
             <dd>
               <strong>Timing and method:</strong> on page requests and
@@ -178,6 +193,31 @@ export default function PrivacyPage() {
               <a href="mailto:privacy@vercel.com">privacy@vercel.com</a>
             </dd>
           </div>
+
+          <div>
+            <dt>Google Workspace · Google data centers worldwide</dt>
+            <dd>
+              <strong>Purpose and data:</strong> hosting the CherryK contact
+              mailbox, including your email address and the content of messages
+              you send us.
+            </dd>
+            <dd>
+              <strong>Timing and method:</strong> when you email CherryK or we
+              reply, through Gmail.
+            </dd>
+            <dd>
+              <strong>Retention:</strong> until the message is no longer needed
+              to handle your request, or longer when legally required.
+            </dd>
+            <dd>
+              <strong>Terms:</strong> Google processes mailbox data under its
+              {` `}
+              <a href="https://cloud.google.com/terms/data-processing-addendum">
+                Data Processing Addendum
+              </a>
+              .
+            </dd>
+          </div>
         </dl>
       </PolicySection>
 
@@ -188,12 +228,16 @@ export default function PrivacyPage() {
             you sign out earlier.
           </li>
           <li>
-            <strong>Account and learning records:</strong> until a verified
-            account-deletion request is completed.
+            <strong>Account, learning, and usage records:</strong> until a
+            verified account-deletion request is completed.
           </li>
           <li>
             <strong>OCR originals:</strong> processed in memory for the request
             and not retained by CherryK or CLOVA after the response.
+          </li>
+          <li>
+            <strong>Support messages:</strong> until no longer needed to handle
+            your request, or longer when legally required.
           </li>
           <li>
             <strong>Provider and backup data:</strong> for the periods stated in
@@ -211,11 +255,12 @@ export default function PrivacyPage() {
         <p>
           Send a request to the privacy contact above. After verifying control
           of the account, CherryK completes a valid request within 30 days by
-          permanently deleting the account and linked learning records from the
-          active database. Provider-side records expire within the periods
-          stated above. OCI backup data is isolated from ordinary use, expires
-          within 7 days, and is not restored except for disaster recovery or a
-          legal requirement.
+          permanently deleting the account and linked learning and usage records
+          from the active database. Support messages are deleted separately once
+          they are no longer needed. OpenAI, CLOVA, and Vercel records follow
+          the retention terms stated above. OCI backup data is isolated from
+          ordinary use, expires within 7 days, and is not restored except for
+          disaster recovery or a legal requirement.
         </p>
       </PolicySection>
 
@@ -233,6 +278,10 @@ export default function PrivacyPage() {
           <li>
             You can avoid OpenAI processing by not submitting text for
             correction; CherryK cannot provide an AI correction without it.
+          </li>
+          <li>
+            You can avoid Google Workspace processing by not emailing us, but
+            email is currently the only way to send us a privacy request.
           </li>
           <li>
             Browser controls may block Vercel Analytics without affecting core

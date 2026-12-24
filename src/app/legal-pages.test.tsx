@@ -31,12 +31,17 @@ describe("legal pages and footer", () => {
     expect(markup).toContain("request content such as correction text");
     expect(markup).toContain("retained for no more than 30 days");
     expect(markup).toContain("discarded after 24 hours");
+    expect(markup).toContain(
+      "approximate location (country, region, and city)",
+    );
+    expect(markup).toContain("prompt cache may hold encrypted data");
+    expect(markup).toContain("Google Workspace");
     expect(markup).toContain("PostgreSQL database");
     expect(markup).toContain("Root-only PostgreSQL logical backups");
     expect(markup).toContain("OCI PostgreSQL storage is required");
     expect(markup).toContain("90 days after the last activity");
     expect(markup).toContain("completes a valid request within 30 days");
-    expect(markup).toContain('href="mailto:leekw1245@gmail.com"');
+    expect(markup).toContain('href="mailto:admin@cherryk.kr"');
   });
 
   it("states the service rules and generated-output limitations", () => {
@@ -45,6 +50,6 @@ describe("legal pages and footer", () => {
     expect(markup).toContain("Terms of Service");
     expect(markup).toContain("AI and OCR limitations");
     expect(markup).toContain('href="/privacy"');
-    expect(markup).toContain('href="mailto:leekw1245@gmail.com"');
+    expect(markup).toContain('href="mailto:admin@cherryk.kr"');
   });
 });
