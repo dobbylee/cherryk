@@ -91,4 +91,65 @@ describe("AdminQuizzesPage generation transitions", () => {
     );
     expect(screen.getByText("No generated drafts")).toBeTruthy();
   });
+
+  it.each([
+    { label: "Unspecified", reason: undefined },
+    { label: "Wrong Answer", reason: "wrong_answer" },
+  ])(
+    "rejects a draft with reason $label and removes it from the queue",
+    async ({ label, reason }) => {
+      mocks.generateAdminQuizDrafts.mockResolvedValue(
+        fixtures.adminQuizDraftResponse,
+      );
+      mocks.deleteAdminQuizDraft.mockResolvedValue(
+        fixtures.adminQuizDeleteResponse,
+      );
+      render(<AdminQuizzesPage />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+      const reasonSelect = await screen.findByLabelText("Reject reason");
+      expect((reasonSelect as HTMLSelectElement).value).toBe("");
+      fireEvent.change(reasonSelect, { target: { value: reason ?? "" } });
+      expect(
+        (screen.getByRole("option", { name: label }) as HTMLOptionElement)
+          .selected,
+      ).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+      expect(await screen.findByText("Draft rejected.")).toBeTruthy();
+      expect(mocks.deleteAdminQuizDraft).toHaveBeenCalledWith("3001", reason);
+      expect(screen.getByText("No generated drafts")).toBeTruthy();
+    },
+  );
+
+  it("keeps a rejection reason with its own draft", async () => {
+    const [firstDraft] = fixtures.adminQuizDraftResponse.drafts;
+    mocks.generateAdminQuizDrafts.mockResolvedValue({
+      drafts: [
+        firstDraft,
+        { ...firstDraft, id: "3002", questionEn: "Second draft question." },
+      ],
+    });
+    mocks.deleteAdminQuizDraft.mockResolvedValue({ deletedQuizId: "3002" });
+    render(<AdminQuizzesPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    const reasonSelect = (await screen.findByLabelText(
+      "Reject reason",
+    )) as HTMLSelectElement;
+    fireEvent.change(reasonSelect, { target: { value: "unnatural" } });
+    expect(reasonSelect.value).toBe("unnatural");
+
+    fireEvent.click(screen.getByRole("button", { name: /Draft 2/ }));
+    expect(
+      (screen.getByLabelText("Reject reason") as HTMLSelectElement).value,
+    ).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(await screen.findByText("Draft rejected.")).toBeTruthy();
+    expect(mocks.deleteAdminQuizDraft).toHaveBeenCalledWith("3002", undefined);
+    expect(
+      (screen.getByLabelText("Reject reason") as HTMLSelectElement).value,
+    ).toBe("unnatural");
+  });
 });

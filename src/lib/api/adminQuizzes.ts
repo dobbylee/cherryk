@@ -1,6 +1,7 @@
 import type {
   AdminQuizUpdateRequest,
   QuizDraftInput,
+  QuizRejectionReason,
 } from "@/lib/contracts/quiz";
 import {
   AdminQuizDeleteResponseSchema,
@@ -39,9 +40,13 @@ export function updateAdminQuiz(quizId: string, input: AdminQuizUpdateRequest) {
   );
 }
 
-export function deleteAdminQuizDraft(quizId: string) {
+export function deleteAdminQuizDraft(
+  quizId: string,
+  reason?: QuizRejectionReason,
+) {
+  const query = reason ? `?${new URLSearchParams({ reason }).toString()}` : "";
   return fetchJson(
-    `/api/v1/admin/quizzes/${quizId}`,
+    `/api/v1/admin/quizzes/${quizId}${query}`,
     AdminQuizDeleteResponseSchema,
     {
       method: "DELETE",

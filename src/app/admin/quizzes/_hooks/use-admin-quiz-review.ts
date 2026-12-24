@@ -22,7 +22,11 @@ import {
 } from "@/lib/api/adminQuizzes";
 import type { UserLevel } from "@/lib/contracts/common";
 import type { GrammarTag } from "@/lib/contracts/grammar-tags";
-import type { AdminQuizTagCount, QuizType } from "@/lib/contracts/quiz";
+import type {
+  AdminQuizTagCount,
+  QuizRejectionReason,
+  QuizType,
+} from "@/lib/contracts/quiz";
 import { invalidateLatestRequest, runLatestRequest } from "@/lib/latestRequest";
 import { isValidDraftCount } from "../_lib/admin-quiz-count";
 
@@ -41,6 +45,9 @@ export function useAdminQuizReview() {
   const [draftStatus, setDraftStatus] = useState<FormStatus>("idle");
   const [reviewAction, setReviewAction] = useState<ReviewAction>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [rejectionReasons, setRejectionReasons] = useState<
+    Record<string, QuizRejectionReason>
+  >({});
   const [message, setMessage] = useState<string | null>(null);
   const [messageTone, setMessageTone] = useState<MessageTone>("neutral");
   const [tagCounts, setTagCounts] = useState<AdminQuizTagCount[]>([]);
@@ -52,6 +59,26 @@ export function useAdminQuizReview() {
     () => drafts.find((draft) => draft.id === activeDraftId) ?? null,
     [activeDraftId, drafts],
   );
+
+  const rejectionReason: QuizRejectionReason | "" = activeDraft
+    ? (rejectionReasons[activeDraft.id] ?? "")
+    : "";
+
+  function setRejectionReason(reason: QuizRejectionReason | "") {
+    if (!activeDraft) {
+      return;
+    }
+    const draftId = activeDraft.id;
+    setRejectionReasons((current) => {
+      const next = { ...current };
+      if (reason) {
+        next[draftId] = reason;
+      } else {
+        delete next[draftId];
+      }
+      return next;
+    });
+  }
 
   const refreshTagCounts = useCallback(async () => {
     setTagCountStatus("loading");
@@ -116,6 +143,7 @@ export function useAdminQuizReview() {
       });
       const generatedDrafts = response.drafts.map(toEditableAdminQuizDraft);
       setDrafts(generatedDrafts);
+      setRejectionReasons({});
       setActiveDraftId(generatedDrafts[0]?.id ?? null);
       setIsEditing(false);
       await refreshTagCounts();
@@ -212,10 +240,10 @@ export function useAdminQuizReview() {
     setReviewAction("reject");
 
     try {
-      await deleteAdminQuizDraft(activeDraft.id);
+      await deleteAdminQuizDraft(activeDraft.id, rejectionReason || undefined);
       removeDraftFromQueue(activeDraft.id);
       await refreshTagCounts();
-      showMessage("Draft rejected and deleted.", "reject");
+      showMessage("Draft rejected.", "reject");
     } catch (error) {
       showMessage(
         error instanceof Error ? error.message : "Rejection failed.",
@@ -230,6 +258,14 @@ export function useAdminQuizReview() {
     const draftIndex = drafts.findIndex((draft) => draft.id === draftId);
     const remainingDrafts = drafts.filter((draft) => draft.id !== draftId);
     setDrafts(remainingDrafts);
+    setRejectionReasons((current) => {
+      if (!(draftId in current)) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[draftId];
+      return next;
+    });
     setIsEditing(false);
     setActiveDraftId(
       remainingDrafts[draftIndex]?.id ??
@@ -313,6 +349,8 @@ export function useAdminQuizReview() {
     reviewAction,
     isEditing,
     setIsEditing,
+    rejectionReason,
+    setRejectionReason,
     message,
     setMessage,
     messageTone,

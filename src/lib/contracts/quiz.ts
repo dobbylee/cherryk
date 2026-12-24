@@ -4,6 +4,16 @@ import { GrammarTagSchema, GrammarTags } from "./grammar-tags";
 
 export const QuizStatusSchema = z.enum(["draft", "approved"]);
 export const QuizTypeSchema = z.enum(["grammar", "vocabulary"]);
+export const QuizRejectionReasons = [
+  "wrong_answer",
+  "multiple_correct",
+  "unnatural",
+  "duplicate",
+  "level_mismatch",
+  "off_target",
+  "other",
+] as const;
+export const QuizRejectionReasonSchema = z.enum(QuizRejectionReasons);
 
 export const QuizDraftInputSchema = z
   .object({
@@ -256,6 +266,7 @@ export const AdminQuizDeleteResponseSchema = z.object({
 
 export type QuizStatus = z.infer<typeof QuizStatusSchema>;
 export type QuizType = z.infer<typeof QuizTypeSchema>;
+export type QuizRejectionReason = z.infer<typeof QuizRejectionReasonSchema>;
 export type QuizDraftInput = z.infer<typeof QuizDraftInputSchema>;
 export type QuizRecommendationQuery = z.infer<
   typeof QuizRecommendationQuerySchema

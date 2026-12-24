@@ -125,4 +125,23 @@ describe("admin quiz API helpers", () => {
       deletedQuizId: "111",
     });
   });
+
+  it("sends an optional rejection reason code without a request body", async () => {
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        expect(input).toBe("/api/v1/admin/quizzes/111?reason=wrong_answer");
+        expect(init?.method).toBe("DELETE");
+        expect(init?.body).toBeUndefined();
+        return Response.json({
+          deletedQuizId: "111",
+        });
+      },
+    );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(deleteAdminQuizDraft("111", "wrong_answer")).resolves.toEqual({
+      deletedQuizId: "111",
+    });
+  });
 });

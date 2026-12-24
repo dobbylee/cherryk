@@ -12,6 +12,7 @@ import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderInput
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.quiz.normalizeLearningTarget
 import io.github.dobbylee.cherryk.domain.user.UserLevel
@@ -626,7 +627,7 @@ class AdminQuizEndpointIntegrationTest(
     }
 
     @Test
-    fun `admin rejects and deletes only a draft`() {
+    fun `admin rejection retains the draft without a reason and blocks later mutation`() {
         val draftId = generateDraftId()
 
         mockMvc
@@ -637,7 +638,107 @@ class AdminQuizEndpointIntegrationTest(
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.deletedQuizId").value(draftId.toString()))
 
-        assertEquals(0, quizCount(draftId))
+        assertEquals(1, quizCount(draftId))
+        assertEquals(4, choiceCount(draftId))
+        assertEquals(StoredRejection(status = "rejected", reason = null, hasRejectedAt = true), findRejection(draftId))
+
+        mockMvc
+            .perform(
+                patch("$ADMIN_QUIZ_PATH/$draftId")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(validUpdateRequest(status = "approved"))
+                    .with(adminUser())
+                    .with(csrf()),
+            ).andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("quiz_not_editable"))
+
+        mockMvc
+            .perform(
+                delete("$ADMIN_QUIZ_PATH/$draftId?reason=other")
+                    .with(adminUser())
+                    .with(csrf()),
+            ).andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("quiz_not_found"))
+
+        assertEquals(StoredRejection(status = "rejected", reason = null, hasRejectedAt = true), findRejection(draftId))
+    }
+
+    @Test
+    fun `admin rejection records a fixed reason code`() {
+        QuizRejectionReason.entries.forEach { reason ->
+            provider.reset()
+            val draftId = generateDraftId()
+
+            mockMvc
+                .perform(
+                    delete("$ADMIN_QUIZ_PATH/$draftId?reason=${reason.databaseValue}")
+                        .with(adminUser())
+                        .with(csrf()),
+                ).andExpect(status().isOk)
+                .andExpect(jsonPath("$.deletedQuizId").value(draftId.toString()))
+
+            assertEquals(
+                StoredRejection(status = "rejected", reason = reason.databaseValue, hasRejectedAt = true),
+                findRejection(draftId),
+            )
+        }
+    }
+
+    @Test
+    fun `invalid rejection reasons are refused before changing the draft`() {
+        val draftId = generateDraftId()
+
+        listOf("", "WRONG_ANSWER", "free text", "wrong_answer,other").forEach { reason ->
+            mockMvc
+                .perform(
+                    delete("$ADMIN_QUIZ_PATH/$draftId")
+                        .param("reason", reason)
+                        .with(adminUser())
+                        .with(csrf()),
+                ).andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.error.code").value("invalid_request"))
+                .andExpect(jsonPath("$.error.message").value("Quiz rejection reason is invalid."))
+        }
+        mockMvc
+            .perform(
+                delete("$ADMIN_QUIZ_PATH/$draftId")
+                    .param("reason", "wrong_answer", "other")
+                    .with(adminUser())
+                    .with(csrf()),
+            ).andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("invalid_request"))
+
+        assertEquals(StoredRejection(status = "draft", reason = null, hasRejectedAt = false), findRejection(draftId))
+    }
+
+    @Test
+    fun `rejected drafts are excluded from admin tag counts`() {
+        val baselineDrafts = activeQuizCount(GrammarTag.PARTICLE_OBJECT, "draft")
+        val baselineApproved = activeQuizCount(GrammarTag.PARTICLE_OBJECT, "approved")
+        val draftId = generateDraftId()
+
+        mockMvc
+            .perform(
+                delete("$ADMIN_QUIZ_PATH/$draftId?reason=unnatural")
+                    .with(adminUser())
+                    .with(csrf()),
+            ).andExpect(status().isOk)
+
+        val response =
+            mockMvc
+                .perform(get(TAG_COUNTS_PATH).with(adminUser()))
+                .andExpect(status().isOk)
+                .andReturn()
+                .response
+        val particleObjectCount =
+            objectMapper
+                .readTree(response.contentAsString)
+                .get("tagCounts")
+                .toList()
+                .single { count -> count.get("tag").stringValue() == "particle_object" }
+        assertEquals(baselineDrafts, particleObjectCount.get("draftCount").longValue())
+        assertEquals(baselineApproved, particleObjectCount.get("approvedCount").longValue())
+        assertEquals(baselineDrafts + baselineApproved, particleObjectCount.get("totalCount").longValue())
     }
 
     @Test
@@ -802,6 +903,18 @@ class AdminQuizEndpointIntegrationTest(
                 StoredQuiz(
                     status = resultSet.getString("status"),
                     sentenceKo = resultSet.getString("sentence_ko"),
+                )
+            }.single()
+
+    private fun findRejection(id: Long): StoredRejection =
+        jdbcClient
+            .sql("SELECT status, rejection_reason, rejected_at FROM quiz_questions WHERE id = :id")
+            .param("id", id)
+            .query { resultSet, _ ->
+                StoredRejection(
+                    status = resultSet.getString("status"),
+                    reason = resultSet.getString("rejection_reason"),
+                    hasRejectedAt = resultSet.getObject("rejected_at") != null,
                 )
             }.single()
 
@@ -993,7 +1106,11 @@ class ControllableQuizCommandStore(
 
     override fun confirmDraft(quizId: Long) = delegate.confirmDraft(quizId)
 
-    override fun rejectDraft(quizId: Long) = delegate.rejectDraft(quizId)
+    override fun rejectDraft(
+        quizId: Long,
+        reason: QuizRejectionReason?,
+        now: Instant,
+    ) = delegate.rejectDraft(quizId, reason, now)
 
     fun reset() {
         failOnCreateAttempt = null
@@ -1046,6 +1163,12 @@ class ControllableQuizDraftProvider : QuizDraftProvider {
 private data class StoredQuiz(
     val status: String,
     val sentenceKo: String?,
+)
+
+private data class StoredRejection(
+    val status: String,
+    val reason: String?,
+    val hasRejectedAt: Boolean,
 )
 
 private const val ADMIN_QUIZ_PATH = "/api/v1/admin/quizzes"

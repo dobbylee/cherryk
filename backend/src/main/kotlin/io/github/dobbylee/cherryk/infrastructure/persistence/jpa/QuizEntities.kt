@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.infrastructure.persistence.jpa
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizSource
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
@@ -98,6 +99,15 @@ class QuizEntity(
 
     @field:Column(name = "updated_at", nullable = false)
     var updatedAt: Instant = updatedAt
+        protected set
+
+    @field:Column(name = "rejected_at")
+    var rejectedAt: Instant? = null
+        protected set
+
+    @field:Convert(converter = QuizRejectionReasonConverter::class)
+    @field:Column(name = "rejection_reason", columnDefinition = "text")
+    var rejectionReason: QuizRejectionReason? = null
         protected set
 
     @field:OneToMany(mappedBy = "quiz", fetch = FetchType.LAZY, cascade = [CascadeType.ALL], orphanRemoval = true)
@@ -196,6 +206,17 @@ class QuizEntity(
     fun retire(now: Instant) {
         require(status == QuizStatus.APPROVED) { "Only approved quizzes can be retired." }
         status = QuizStatus.RETIRED
+        updatedAt = now
+    }
+
+    fun reject(
+        reason: QuizRejectionReason?,
+        now: Instant,
+    ) {
+        require(status == QuizStatus.DRAFT) { "Only draft quizzes can be rejected." }
+        status = QuizStatus.REJECTED
+        rejectedAt = now
+        rejectionReason = reason
         updatedAt = now
     }
 

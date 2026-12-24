@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { UserLevels, type UserLevel } from "@/lib/contracts/common";
 import { GrammarTags, type GrammarTag } from "@/lib/contracts/grammar-tags";
-import type { QuizType } from "@/lib/contracts/quiz";
+import {
+  QuizRejectionReasons,
+  type QuizRejectionReason,
+  type QuizType,
+} from "@/lib/contracts/quiz";
 import { QuizReviewPreview } from "./_components/quiz-review-preview";
 import {
   useAdminQuizReview,
@@ -31,6 +35,8 @@ export default function AdminQuizzesPage() {
     reviewAction,
     isEditing,
     setIsEditing,
+    rejectionReason,
+    setRejectionReason,
     message,
     setMessage,
     messageTone,
@@ -432,6 +438,29 @@ export default function AdminQuizzesPage() {
                   ) : (
                     <QuizReviewPreview draft={activeDraft} />
                   )}
+
+                  <Field label="Reject reason" htmlFor="draft-reject-reason">
+                    <select
+                      className="form-control h-11 px-3 text-sm"
+                      disabled={
+                        draftStatus === "loading" || reviewAction !== null
+                      }
+                      id="draft-reject-reason"
+                      onChange={(event) =>
+                        setRejectionReason(
+                          event.target.value as QuizRejectionReason | "",
+                        )
+                      }
+                      value={rejectionReason}
+                    >
+                      <option value="">Unspecified</option>
+                      {QuizRejectionReasons.map((option) => (
+                        <option key={option} value={option}>
+                          {formatLabel(option)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
 
                   <div className="grid gap-2 sm:grid-cols-3">
                     <button

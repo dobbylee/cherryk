@@ -4,6 +4,7 @@ import io.github.dobbylee.cherryk.PostgreSqlIntegrationTest
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.simple.JdbcClient
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
@@ -75,8 +77,9 @@ class QuizCommandServiceIntegrationTest(
             )
             assertEquals(
                 QuizCommandResult.Failure(QuizCommandFailure.NOT_EDITABLE),
-                service.rejectDraft(created.quizId),
+                service.rejectDraft(created.quizId, QuizRejectionReason.OTHER, NOW.plusSeconds(2)),
             )
+            assertEquals("approved", findQuiz(created.quizId).status)
             assertEquals(originalContent.sentenceKo, sentence(created.quizId))
         } finally {
             deleteQuizzes(ids)
@@ -343,13 +346,17 @@ class QuizCommandServiceIntegrationTest(
     fun `vocabulary target history blocks reworded and rejected duplicates`() {
         val first = vocabularyContent("A place where people can borrow books.")
         val reworded = vocabularyContent("A public building that lends books.")
+        val ids = mutableListOf<Long>()
         try {
             val created = service.createDrafts(listOf(first), NOW).single()
+            ids += created.result.quizId
 
             assertEquals(emptyList(), service.createDrafts(listOf(reworded), NOW.plusSeconds(1)))
             assertEquals(
-                QuizStatus.DRAFT,
-                assertIs<QuizCommandResult.Success>(service.rejectDraft(created.result.quizId)).status,
+                QuizStatus.REJECTED,
+                assertIs<QuizCommandResult.Success>(
+                    service.rejectDraft(created.result.quizId, null, NOW.plusSeconds(1)),
+                ).status,
             )
             assertEquals(emptyList(), service.createDrafts(listOf(reworded), NOW.plusSeconds(2)))
             assertEquals(
@@ -362,12 +369,14 @@ class QuizCommandServiceIntegrationTest(
                         WHERE quiz_type = 'vocabulary'
                           AND tag = 'word_choice'
                           AND target_key = '도서관'
-                          AND quiz_question_id IS NULL
+                          AND quiz_question_id = :quizId
                         """.trimIndent(),
-                    ).query(Int::class.java)
+                    ).param("quizId", created.result.quizId)
+                    .query(Int::class.java)
                     .single(),
             )
         } finally {
+            deleteQuizzes(ids)
             jdbcClient
                 .sql(
                     """
@@ -397,6 +406,155 @@ class QuizCommandServiceIntegrationTest(
             ids += created.result.quizId
 
             assertEquals(emptyList(), service.createDrafts(listOf(reworded), NOW.plusSeconds(1)))
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `rejected draft is retained with its reason and cannot be reviewed again`() {
+        val ids = mutableListOf<Long>()
+        try {
+            val originalContent = content()
+            val created = service.createDraft(originalContent, NOW)
+            ids += created.quizId
+
+            val rejected =
+                service.rejectDraft(created.quizId, QuizRejectionReason.MULTIPLE_CORRECT, NOW.plusSeconds(1))
+
+            assertEquals(
+                QuizCommandResult.Success(quizId = created.quizId, status = QuizStatus.REJECTED),
+                rejected,
+            )
+            assertEquals(
+                StoredRejection(
+                    status = "rejected",
+                    reason = "multiple_correct",
+                    rejectedAt = NOW.plusSeconds(1),
+                    updatedAt = NOW.plusSeconds(1),
+                ),
+                findRejection(created.quizId),
+            )
+            assertEquals(4, choiceCount(created.quizId))
+            assertEquals(
+                QuizCommandResult.Failure(QuizCommandFailure.NOT_EDITABLE),
+                service.updateDraft(
+                    quizId = created.quizId,
+                    update = QuizDraftUpdate(sentenceKo = "바뀌면 안 되는 문장"),
+                    now = NOW.plusSeconds(2),
+                ),
+            )
+            assertEquals(
+                QuizCommandResult.Failure(QuizCommandFailure.NOT_EDITABLE),
+                service.approveDraft(created.quizId, NOW.plusSeconds(2)),
+            )
+            assertEquals(
+                QuizCommandResult.Failure(QuizCommandFailure.NOT_EDITABLE),
+                service.rejectDraft(created.quizId, null, NOW.plusSeconds(2)),
+            )
+            assertEquals(
+                QuizCommandResult.Failure(QuizCommandFailure.INVALID_REVISION_TARGET),
+                service.createRevision(created.quizId, NOW.plusSeconds(2)),
+            )
+            assertEquals(originalContent.sentenceKo, sentence(created.quizId))
+            assertEquals(
+                StoredRejection(
+                    status = "rejected",
+                    reason = "multiple_correct",
+                    rejectedAt = NOW.plusSeconds(1),
+                    updatedAt = NOW.plusSeconds(1),
+                ),
+                findRejection(created.quizId),
+            )
+            assertEquals(
+                QuizCommandResult.Failure(QuizCommandFailure.NOT_FOUND),
+                service.rejectDraft(Long.MAX_VALUE, null, NOW),
+            )
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `rejected standalone draft keeps its fingerprint and target reserved`() {
+        val ids = mutableListOf<Long>()
+        try {
+            val rejectedContent = content()
+            val created = service.createDraft(rejectedContent, NOW)
+            ids += created.quizId
+            service.rejectDraft(created.quizId, QuizRejectionReason.DUPLICATE, NOW.plusSeconds(1))
+
+            assertFailsWith<QuizDuplicateException> {
+                service.createDraft(rejectedContent, NOW.plusSeconds(2))
+            }
+            assertEquals(emptyList(), service.createDrafts(listOf(rejectedContent), NOW.plusSeconds(2)))
+            assertEquals(emptyList(), service.findNovelDrafts(listOf(rejectedContent)))
+            assertEquals(1, quizCountByFingerprint(rejectedContent))
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `rejected revision allows a fresh revision while its changed target stays reserved`() {
+        val ids = mutableListOf<Long>()
+        val originalContent = content("rejected-revision-original-${UUID.randomUUID()}")
+        val alternateContent = content("rejected-revision-alternate-${UUID.randomUUID()}")
+        try {
+            val original = service.createDraft(originalContent, NOW)
+            ids += original.quizId
+            service.approveDraft(original.quizId, NOW.plusSeconds(1))
+            val firstRevision =
+                assertIs<QuizCommandResult.Success>(
+                    service.createRevision(original.quizId, NOW.plusSeconds(2)),
+                )
+            ids += firstRevision.quizId
+            assertIs<QuizCommandResult.Success>(
+                service.updateDraft(
+                    quizId = firstRevision.quizId,
+                    update = alternateContent.asUpdate(),
+                    now = NOW.plusSeconds(3),
+                ),
+            )
+            assertEquals(
+                QuizStatus.REJECTED,
+                assertIs<QuizCommandResult.Success>(
+                    service.rejectDraft(firstRevision.quizId, QuizRejectionReason.OFF_TARGET, NOW.plusSeconds(4)),
+                ).status,
+            )
+
+            val secondRevision =
+                assertIs<QuizCommandResult.Success>(
+                    service.createRevision(original.quizId, NOW.plusSeconds(5)),
+                )
+            ids += secondRevision.quizId
+            assertFailsWith<QuizDuplicateException> {
+                service.updateDraft(
+                    quizId = secondRevision.quizId,
+                    update = alternateContent.asUpdate(),
+                    now = NOW.plusSeconds(6),
+                )
+            }
+            assertFailsWith<QuizDuplicateException> {
+                service.createDraft(alternateContent, NOW.plusSeconds(6))
+            }
+            assertEquals(
+                QuizStatus.APPROVED,
+                assertIs<QuizCommandResult.Success>(
+                    service.approveDraft(secondRevision.quizId, NOW.plusSeconds(7)),
+                ).status,
+            )
+
+            assertEquals("retired", findQuiz(original.quizId).status)
+            assertEquals("rejected", findQuiz(firstRevision.quizId).status)
+            assertEquals(
+                StoredQuiz(
+                    status = "approved",
+                    questionEn = originalContent.questionEn,
+                    supersedesQuizId = original.quizId,
+                ),
+                findQuiz(secondRevision.quizId),
+            )
         } finally {
             deleteQuizzes(ids)
         }
@@ -467,6 +625,32 @@ class QuizCommandServiceIntegrationTest(
                 )
             }.single()
 
+    private fun findRejection(id: Long): StoredRejection =
+        jdbcClient
+            .sql(
+                """
+                SELECT status, rejection_reason, rejected_at, updated_at
+                FROM quiz_questions
+                WHERE id = :id
+                """.trimIndent(),
+            ).param("id", id)
+            .query { resultSet, _ ->
+                StoredRejection(
+                    status = resultSet.getString("status"),
+                    reason = resultSet.getString("rejection_reason"),
+                    rejectedAt =
+                        resultSet.getObject("rejected_at", OffsetDateTime::class.java)?.toInstant(),
+                    updatedAt = resultSet.getObject("updated_at", OffsetDateTime::class.java).toInstant(),
+                )
+            }.single()
+
+    private fun quizCountByFingerprint(content: QuizContent): Int =
+        jdbcClient
+            .sql("SELECT count(*) FROM quiz_questions WHERE content_fingerprint = :fingerprint")
+            .param("fingerprint", content.fingerprint())
+            .query(Int::class.java)
+            .single()
+
     private fun choiceCount(id: Long): Int =
         jdbcClient
             .sql("SELECT count(*) FROM quiz_choices WHERE quiz_question_id = :id")
@@ -534,4 +718,11 @@ private data class StoredQuiz(
     val status: String,
     val questionEn: String,
     val supersedesQuizId: Long?,
+)
+
+private data class StoredRejection(
+    val status: String,
+    val reason: String?,
+    val rejectedAt: Instant?,
+    val updatedAt: Instant,
 )

@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.application.quiz
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import org.springframework.stereotype.Service
@@ -92,7 +93,11 @@ interface QuizCommandStore {
 
     fun confirmDraft(quizId: Long): QuizCommandResult
 
-    fun rejectDraft(quizId: Long): QuizCommandResult
+    fun rejectDraft(
+        quizId: Long,
+        reason: QuizRejectionReason?,
+        now: Instant,
+    ): QuizCommandResult
 }
 
 class QuizDuplicateException :
@@ -178,5 +183,9 @@ class QuizCommandService(
     }
 
     @Transactional
-    fun rejectDraft(quizId: Long): QuizCommandResult = store.rejectDraft(quizId)
+    fun rejectDraft(
+        quizId: Long,
+        reason: QuizRejectionReason?,
+        now: Instant,
+    ): QuizCommandResult = store.rejectDraft(quizId, reason, now)
 }

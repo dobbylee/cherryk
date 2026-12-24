@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import fixtures from "./fixtures/api-v1.json";
 import { GrammarTags } from "./grammar-tags";
 import {
   AdminQuizDeleteResponseSchema,
@@ -10,6 +11,7 @@ import {
   QuizAttemptRequestSchema,
   QuizAttemptResponseSchema,
   QuizRecommendationQuerySchema,
+  QuizRejectionReasonSchema,
   QuizRecommendationResponseSchema,
 } from "./quiz";
 
@@ -146,6 +148,18 @@ describe("QuizAttemptRequestSchema", () => {
         selectedChoiceId: "33333333-3333-4333-8333-333333333333",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("QuizRejectionReasonSchema", () => {
+  it("accepts only the rejection reason codes shared with the backend", () => {
+    expect(QuizRejectionReasonSchema.options).toEqual(
+      fixtures.adminQuizRejectionReasons,
+    );
+    expect(QuizRejectionReasonSchema.safeParse("free text").success).toBe(
+      false,
+    );
+    expect(QuizRejectionReasonSchema.safeParse("").success).toBe(false);
   });
 });
 

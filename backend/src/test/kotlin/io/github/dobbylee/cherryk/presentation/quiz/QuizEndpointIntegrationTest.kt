@@ -8,6 +8,7 @@ import io.github.dobbylee.cherryk.application.quiz.QuizCommandService
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import org.hamcrest.Matchers.nullValue
@@ -30,6 +31,7 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -203,6 +205,51 @@ class QuizEndpointIntegrationTest(
     }
 
     @Test
+    fun `rejected drafts are never recommended or attemptable`() {
+        val user = createUser()
+        createQuiz(GrammarTag.PARTICLE_OBJECT, approved = true)
+        val rejected = createQuiz(GrammarTag.PARTICLE_OBJECT, approved = false)
+        commands.rejectDraft(rejected.id, QuizRejectionReason.WRONG_ANSWER, NOW.plusSeconds(2))
+
+        val response =
+            mockMvc
+                .perform(
+                    get("$RECOMMEND_PATH?tags=particle_object")
+                        .with(oidcUser(user.subject)),
+                ).andExpect(status().isOk)
+                .andExpect(jsonPath("$.progress.totalCount").value(approvedQuizCount(GrammarTag.PARTICLE_OBJECT)))
+                .andReturn()
+                .response
+        val quizIds =
+            objectMapper
+                .readTree(response.contentAsString)
+                .get("quizzes")
+                .toList()
+                .map { quiz -> quiz.get("id").stringValue() }
+        assertTrue(quizIds.isNotEmpty())
+        assertFalse(rejected.id.toString() in quizIds)
+        assertFalse(response.contentAsString.contains(rejected.content.sentenceKo!!))
+
+        val rejectedChoices = choiceIds(rejected.id)
+        listOf(rejectedChoices.single(StoredChoice::correct), rejectedChoices.first { !it.correct }).forEach { choice ->
+            mockMvc
+                .perform(attemptRequest(user.subject, rejected.id, choice.id))
+                .andExpect(status().isNotFound)
+                .andExpect(jsonPath("$.error.code").value("quiz_not_available"))
+                .andExpect(jsonPath("$.correctChoiceId").doesNotExist())
+        }
+
+        assertEquals(
+            0,
+            jdbcClient
+                .sql("SELECT count(*) FROM quiz_attempts WHERE user_id = :userId")
+                .param("userId", user.id)
+                .query(Int::class.java)
+                .single(),
+        )
+    }
+
+    @Test
     fun `authentication CSRF and request validation preserve public errors`() {
         mockMvc
             .perform(get(RECOMMEND_PATH))
@@ -309,6 +356,20 @@ class QuizEndpointIntegrationTest(
         }
         return EndpointQuizFixture(created.quizId, content)
     }
+
+    private fun approvedQuizCount(tag: GrammarTag): Int =
+        jdbcClient
+            .sql(
+                """
+                SELECT count(*)
+                FROM quiz_questions
+                WHERE status = 'approved'
+                  AND quiz_type = 'grammar'
+                  AND tag = :tag
+                """.trimIndent(),
+            ).param("tag", tag.databaseValue)
+            .query(Int::class.java)
+            .single()
 
     private fun choiceIds(quizId: Long): List<StoredChoice> =
         jdbcClient

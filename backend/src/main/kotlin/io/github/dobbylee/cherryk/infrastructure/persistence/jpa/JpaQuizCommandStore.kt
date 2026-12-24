@@ -7,6 +7,7 @@ import io.github.dobbylee.cherryk.application.quiz.QuizDraftUpdate
 import io.github.dobbylee.cherryk.application.quiz.QuizDuplicateException
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.learningTarget
 import org.hibernate.exception.ConstraintViolationException
@@ -184,7 +185,11 @@ class JpaQuizCommandStore(
         }
     }
 
-    override fun rejectDraft(quizId: Long): QuizCommandResult {
+    override fun rejectDraft(
+        quizId: Long,
+        reason: QuizRejectionReason?,
+        now: Instant,
+    ): QuizCommandResult {
         val quiz =
             quizRepository.findByIdForUpdate(quizId)
                 ?: return failure(QuizCommandFailure.NOT_FOUND)
@@ -192,9 +197,8 @@ class JpaQuizCommandStore(
             return failure(QuizCommandFailure.NOT_EDITABLE)
         }
 
-        quizRepository.delete(quiz)
-        quizRepository.flush()
-        return success(quiz)
+        quiz.reject(reason = reason, now = now)
+        return success(quizRepository.saveAndFlush(quiz))
     }
 
     private fun success(quiz: QuizEntity) =

@@ -6,12 +6,35 @@ enum class QuizStatus(
     DRAFT("draft"),
     APPROVED("approved"),
     RETIRED("retired"),
+    REJECTED("rejected"),
     ;
 
     companion object {
         fun fromDatabase(value: String): QuizStatus =
             entries.firstOrNull { it.databaseValue == value }
                 ?: throw IllegalArgumentException("Unknown quiz status: $value")
+    }
+}
+
+enum class QuizRejectionReason(
+    val databaseValue: String,
+) {
+    WRONG_ANSWER("wrong_answer"),
+    MULTIPLE_CORRECT("multiple_correct"),
+    UNNATURAL("unnatural"),
+    DUPLICATE("duplicate"),
+    LEVEL_MISMATCH("level_mismatch"),
+    OFF_TARGET("off_target"),
+    OTHER("other"),
+    ;
+
+    companion object {
+        fun fromDatabase(value: String): QuizRejectionReason =
+            fromDatabaseOrNull(value)
+                ?: throw IllegalArgumentException("Unknown quiz rejection reason: $value")
+
+        fun fromDatabaseOrNull(value: String): QuizRejectionReason? =
+            entries.firstOrNull { it.databaseValue == value }
     }
 }
 

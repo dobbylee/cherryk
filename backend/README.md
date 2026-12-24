@@ -2,9 +2,9 @@
 
 ## Flyway migration history
 
-Flyway exclusively owns the Spring schema. `B1` through `V9` are immutable
-Production history and must remain available so new databases can be recreated and
-existing databases can validate checksums. The one-time database-adoption and
+Flyway exclusively owns the Spring schema. `B1` and every applied versioned
+migration are immutable Production history and must remain available so new
+databases can be recreated and existing databases can validate checksums. The one-time database-adoption and
 pre-V4 command-line tooling was retired after the Production migration completed.
 
 `V9__remove_legacy_auth_tables.sql` removes the retired Better Auth `accounts`,
@@ -27,6 +27,19 @@ as its source, with unique source keys and cascading deletion. The authenticated
 last seven local dates and current streak. Both Java and PostgreSQL must recognize
 the supplied zone. Changing the zone recalculates history; no device zone is stored
 on the account. A streak ending yesterday remains current until the local day ends.
+
+## Rejected quiz drafts
+
+`V11__retain_rejected_quiz_drafts.sql` adds the `rejected` status with
+`rejected_at` and an optional fixed `rejection_reason` code. Rejecting a draft
+through `DELETE /api/v1/admin/quizzes/{id}` (optional `?reason=<code>`) keeps the
+row instead of deleting it. Rejected rows are never recommended, attemptable, or
+counted in the admin inventory, and they keep their learning target reserved.
+
+If a release that includes V11 is rolled back after a draft has been rejected, the
+previous image still starts, but a request that names a rejected quiz id directly
+returns `500` instead of `404` until the newer image is redeployed. No data is lost
+and learner recommendations are unaffected.
 
 ## Local development
 

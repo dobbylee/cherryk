@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.infrastructure.persistence.jpa
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizSource
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
@@ -44,6 +45,14 @@ class QuizStatusConverter : AttributeConverter<QuizStatus, String> {
     override fun convertToDatabaseColumn(attribute: QuizStatus): String = attribute.databaseValue
 
     override fun convertToEntityAttribute(dbData: String): QuizStatus = QuizStatus.fromDatabase(dbData)
+}
+
+@Converter
+class QuizRejectionReasonConverter : AttributeConverter<QuizRejectionReason?, String?> {
+    override fun convertToDatabaseColumn(attribute: QuizRejectionReason?): String? = attribute?.databaseValue
+
+    override fun convertToEntityAttribute(dbData: String?): QuizRejectionReason? =
+        dbData?.let(QuizRejectionReason::fromDatabase)
 }
 
 @Converter

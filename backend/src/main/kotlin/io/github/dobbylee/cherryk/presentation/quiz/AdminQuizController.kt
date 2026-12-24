@@ -4,6 +4,7 @@ import io.github.dobbylee.cherryk.application.quiz.AdminQuizApplicationException
 import io.github.dobbylee.cherryk.application.quiz.GenerateQuizDrafts
 import io.github.dobbylee.cherryk.application.quiz.GetQuizInventory
 import io.github.dobbylee.cherryk.application.quiz.ReviewQuizDraft
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
 
@@ -95,11 +97,17 @@ class AdminQuizController(
     )
     fun rejectDraft(
         @PathVariable id: String,
+        @RequestParam(name = "reason", required = false) reason: String?,
     ): AdminQuizDeleteResponse {
         val quizId = id.toPositiveLongOrNull() ?: throw invalidQuizId()
+        val rejectionReason =
+            reason?.let {
+                QuizRejectionReason.fromDatabaseOrNull(it)
+                    ?: throw AdminQuizInvalidRequestException("Quiz rejection reason is invalid.")
+            }
         val deletedId =
             try {
-                review.rejectDraft(quizId)
+                review.rejectDraft(quizId, rejectionReason)
             } catch (exception: AdminQuizApplicationException) {
                 throw exception
             } catch (exception: RuntimeException) {

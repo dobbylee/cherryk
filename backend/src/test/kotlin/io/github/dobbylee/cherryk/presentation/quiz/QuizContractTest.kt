@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.presentation.quiz
 
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
@@ -189,5 +190,14 @@ class QuizContractTest {
 
         assertEquals(fixtures.get("adminQuizUpdateResponse"), update)
         assertEquals(fixtures.get("adminQuizDeleteResponse"), delete)
+    }
+
+    @Test
+    fun `admin rejection reason codes match the shared TypeScript contract fixture`() {
+        val expected: List<String> =
+            fixtures.get("adminQuizRejectionReasons").values().map { it.stringValue() }
+        val actual: List<String> = QuizRejectionReason.entries.map { it.databaseValue }
+
+        assertEquals(expected, actual)
     }
 }

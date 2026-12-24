@@ -129,6 +129,15 @@
   "adminQuizDeleteResponse": {
     "deletedQuizId": "3001"
   },
+  "adminQuizRejectionReasons": [
+    "wrong_answer",
+    "multiple_correct",
+    "unnatural",
+    "duplicate",
+    "level_mismatch",
+    "off_target",
+    "other"
+  ],
   "learningRhythmResponse": {
     "timeZone": "Asia/Seoul",
     "today": "2026-09-29",

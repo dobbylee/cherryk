@@ -1,5 +1,6 @@
 package io.github.dobbylee.cherryk.application.quiz
 
+import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -33,8 +34,11 @@ class ReviewQuizDraft(
         return result.requireSuccess()
     }
 
-    fun rejectDraft(quizId: Long): Long {
-        return when (val result = commands.rejectDraft(quizId)) {
+    fun rejectDraft(
+        quizId: Long,
+        reason: QuizRejectionReason?,
+    ): Long {
+        return when (val result = commands.rejectDraft(quizId, reason, clock.instant())) {
             is QuizCommandResult.Success -> result.quizId
             is QuizCommandResult.Failure ->
                 throw AdminQuizApplicationException(
