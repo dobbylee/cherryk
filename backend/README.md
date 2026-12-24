@@ -287,8 +287,8 @@ Known limits until alerts exist:
   written yet.
 
 Operator setup, in order. Each step is an OCI or server change that needs approval.
-Do not start until the revised privacy notice described under "Restore rehearsal"
-is deployed, because the current notice describes only backups on the host:
+Start only after the Production `/privacy` page shows the sentences about the
+encrypted copy in OCI Object Storage and about recovery checks:
 
 1. Create a private Standard-tier bucket, for example `cherryk-postgres-offsite`, in
    `ap-chuncheon-1`. Leave object versioning disabled, add no retention rules, and
@@ -398,11 +398,9 @@ elapsed time. It removes the container, the volume, and the decrypted temporary
 file on every exit. `pg_restore` diagnostics are suppressed because they can quote
 row data. The identity file must not be readable by group or others.
 
-The privacy notice currently says a backup is not restored except for disaster
-recovery or a legal requirement, and describes only root-only backups on the host.
-Do not rehearse with a Production backup, and do not install the off-host transfer,
-until a revised notice that covers encrypted off-host copies and recoverability
-checks is deployed. Until then, rehearse only with synthetic data.
+Rehearse with a Production backup only after the Production `/privacy` page shows
+the sentence that allows restoring a backup to confirm that it can be recovered.
+Until then, rehearse only with synthetic data.
 
 Once that is in place, run the rehearsal monthly and after every migration release.
 Backups must stay on OCI, so use a temporary OCI instance in the same region. Never

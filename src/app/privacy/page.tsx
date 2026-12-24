@@ -10,6 +10,7 @@ export default function PrivacyPage() {
   return (
     <PolicyPage
       description="This notice explains what CherryK processes when you sign in, use handwriting OCR, request a correction, practice a quiz, or contact us."
+      effectiveDate="December 25, 2026"
       eyebrow="Your data"
       title="Privacy Notice"
     >
@@ -95,9 +96,11 @@ export default function PrivacyPage() {
               <strong>Retention:</strong> request content is processed in memory
               and is not included in ordinary logs. Nginx and OCI security
               access metadata such as IP, path, time, status, and user agent is
-              retained for no more than 30 days. Root-only PostgreSQL logical
-              backups are retained on OCI for no more than 7 days and are not
-              used for ordinary processing.
+              retained for no more than 30 days. PostgreSQL logical backups are
+              retained on OCI in the Chuncheon region for no more than 7 days
+              and are not used for ordinary processing. One copy stays on the
+              database server with administrator-only access, and one encrypted
+              copy is kept in OCI Object Storage.
             </dd>
             <dd>
               <strong>Contact:</strong> Oracle Korea privacy representative,
@@ -259,8 +262,11 @@ export default function PrivacyPage() {
           from the active database. Support messages are deleted separately once
           they are no longer needed. OpenAI, CLOVA, and Vercel records follow
           the retention terms stated above. OCI backup data is isolated from
-          ordinary use, expires within 7 days, and is not restored except for
-          disaster recovery or a legal requirement.
+          ordinary use and expires within 7 days. It is restored only for
+          disaster recovery, for a legal requirement, or to confirm that a
+          backup can be recovered. A recovery check runs in an isolated
+          temporary environment on OCI in the same region, and the restored data
+          is deleted as soon as the check ends.
         </p>
       </PolicySection>
 

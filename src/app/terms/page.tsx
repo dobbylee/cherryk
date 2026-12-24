@@ -11,6 +11,7 @@ export default function TermsPage() {
   return (
     <PolicyPage
       description="These terms describe the basic rules for using CherryK and the limits of its OCR, correction, and practice features."
+      effectiveDate="December 24, 2026"
       eyebrow="Using CherryK"
       title="Terms of Service"
     >

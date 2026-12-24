@@ -5,11 +5,13 @@ import { LogoMark } from "@/app/_components/icons";
 export function PolicyPage({
   children,
   description,
+  effectiveDate,
   eyebrow,
   title,
 }: {
   children: ReactNode;
   description: string;
+  effectiveDate: string;
   eyebrow: string;
   title: string;
 }) {
@@ -35,7 +37,7 @@ export function PolicyPage({
             <h1 className="page-title mt-3">{title}</h1>
             <p className="page-description mt-4 max-w-2xl">{description}</p>
             <p className="mt-4 text-xs font-semibold tracking-wide text-[var(--muted)] uppercase">
-              Effective December 24, 2026
+              Effective {effectiveDate}
             </p>
           </div>
 

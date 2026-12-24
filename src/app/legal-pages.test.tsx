@@ -37,7 +37,21 @@ describe("legal pages and footer", () => {
     expect(markup).toContain("prompt cache may hold encrypted data");
     expect(markup).toContain("Google Workspace");
     expect(markup).toContain("PostgreSQL database");
-    expect(markup).toContain("Root-only PostgreSQL logical backups");
+    expect(markup).toContain("Effective December 25, 2026");
+    expect(markup).toContain(
+      "retained on OCI in the Chuncheon region for no more than 7 days",
+    );
+    expect(markup).toContain(
+      "one encrypted copy is kept in OCI Object Storage",
+    );
+    expect(markup).toContain("administrator-only access");
+    expect(markup).toContain("to confirm that a backup can be recovered");
+    expect(markup).toContain(
+      "in an isolated temporary environment on OCI in the same region",
+    );
+    expect(markup).toContain(
+      "the restored data is deleted as soon as the check ends",
+    );
     expect(markup).toContain("OCI PostgreSQL storage is required");
     expect(markup).toContain("90 days after the last activity");
     expect(markup).toContain("completes a valid request within 30 days");
@@ -48,6 +62,7 @@ describe("legal pages and footer", () => {
     const markup = renderToStaticMarkup(<TermsPage />);
 
     expect(markup).toContain("Terms of Service");
+    expect(markup).toContain("Effective December 24, 2026");
     expect(markup).toContain("AI and OCR limitations");
     expect(markup).toContain('href="/privacy"');
     expect(markup).toContain('href="mailto:admin@cherryk.kr"');
