@@ -15,8 +15,9 @@ class RejectedQuizDraftMigrationTest {
         val postgres = PostgreSQLContainer(TEST_POSTGRES_IMAGE)
         postgres.start()
         try {
-            migrate(postgres)
-            migrate(postgres)
+            // Later migrations must not change what this test observes.
+            migrate(postgres, "11")
+            migrate(postgres, "11")
 
             postgres.createConnection("").use { connection ->
                 assertEquals("11", latestVersion(connection))
@@ -44,7 +45,7 @@ class RejectedQuizDraftMigrationTest {
             }
             val before = postgres.createConnection("").use(::quizSnapshot)
 
-            migrate(postgres)
+            migrate(postgres, "11")
 
             postgres.createConnection("").use { connection ->
                 assertEquals("11", latestVersion(connection))
