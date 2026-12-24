@@ -89,8 +89,8 @@ cherryk:
       correction: ${DAILY_CORRECTION_LIMIT:20}
       ocr: ${DAILY_OCR_LIMIT:10}
     global-daily-limits:
-      correction: ${GLOBAL_DAILY_CORRECTION_LIMIT:500}
-      ocr: ${GLOBAL_DAILY_OCR_LIMIT:200}
+      correction: ${GLOBAL_DAILY_CORRECTION_LIMIT:2000}
+      ocr: ${GLOBAL_DAILY_OCR_LIMIT:1000}
     rate-limits-per-minute:
       correction: ${CORRECTION_RATE_LIMIT_PER_MINUTE:6}
       ocr: ${OCR_RATE_LIMIT_PER_MINUTE:6}

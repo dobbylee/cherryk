@@ -46,10 +46,13 @@ and learner recommendations are unaffected.
 Corrections and OCR reserve usage before the provider call and release it when the
 call fails. Limits are counted per UTC day.
 
-| Scope        | Variables                                                 | Default   | When exceeded                                   |
-| ------------ | --------------------------------------------------------- | --------- | ----------------------------------------------- |
-| Per user     | `DAILY_CORRECTION_LIMIT`, `DAILY_OCR_LIMIT`               | 20 / 10   | `429 daily_limit_reached`                       |
-| Service-wide | `GLOBAL_DAILY_CORRECTION_LIMIT`, `GLOBAL_DAILY_OCR_LIMIT` | 500 / 200 | `503 usage_capacity_reached` with `Retry-After` |
+| Scope        | Variables                                                 | Default     | When exceeded                                   |
+| ------------ | --------------------------------------------------------- | ----------- | ----------------------------------------------- |
+| Per user     | `DAILY_CORRECTION_LIMIT`, `DAILY_OCR_LIMIT`               | 20 / 10     | `429 daily_limit_reached`                       |
+| Service-wide | `GLOBAL_DAILY_CORRECTION_LIMIT`, `GLOBAL_DAILY_OCR_LIMIT` | 2000 / 1000 | `503 usage_capacity_reached` with `Retry-After` |
+
+The service-wide defaults cover 100 accounts that each use their full daily limit.
+They cap provider spend, so revisit them when sign-ups or provider prices change.
 
 `V12__global_usage_budget.sql` adds `global_usage_counters` and seeds it from the
 existing per-user counters. The user counter, the service-wide counter, and the
@@ -64,7 +67,11 @@ live in memory: they reset on restart and assume a single backend instance, so
 running more instances multiplies the effective limit. A value of `0` blocks the
 feature.
 
-- To raise capacity, raise the variable and redeploy. Do not lower or delete
+- Production uses the defaults built into the image: the Compose file on the server
+  is not updated by deployments and does not pass these variables. To change a
+  limit there, change the default in `application.yml` and deploy, or add the
+  variable to the server Compose file and environment with approval. Do not lower
+  or delete
   `global_usage_counters` rows with SQL: the release of an in-flight request then
   fails and that user loses the unit for the day.
 - When the service-wide limit is reached the feature stays blocked for every user
