@@ -15,7 +15,7 @@ if [[ ! $postgres_container =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
   echo "Invalid PostgreSQL container name" >&2
   exit 1
 fi
-if [[ ! $retention_days =~ ^[1-9][0-9]*$ ]]; then
+if [[ ! $retention_days =~ ^[1-9][0-9]{0,2}$ ]] || ((retention_days < 3)); then
   echo "Invalid PostgreSQL backup retention" >&2
   exit 1
 fi
@@ -57,7 +57,12 @@ chmod 600 "$temporary_file"
 mv "$temporary_file" "$backup_file"
 trap - EXIT
 
-prune_after_days=$((retention_days - 1))
-find "$backup_dir" -maxdepth 1 -type f -name 'cherryk-*.dump' -mtime "+$prune_after_days" -delete
+# retention_days is the published upper bound, not the number of copies. Pruning
+# runs once a day and only after a successful backup, so an archive that survives
+# one run lives another day, and a failed run delays pruning by a day. Removing
+# archives older than (retention_days - 2.5) days keeps each one for about 5 days
+# under the default 7-day bound, and about 6 days when one run fails.
+prune_after_minutes=$(((retention_days - 2) * 1440 - 720))
+find "$backup_dir" -maxdepth 1 -type f -name 'cherryk-*.dump' -mmin "+$prune_after_minutes" -delete
 
 printf 'PostgreSQL backup verified: %s\n' "$backup_file"

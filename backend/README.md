@@ -209,7 +209,11 @@ continues to replace only `backend` with `--no-deps`.
 `/usr/local/sbin/cherryk-postgres-backup` creates a consistent custom-format
 `pg_dump` from the running container every day at 03:30 KST through the root-owned
 systemd timer. It validates each archive with `pg_restore --list`, retains it mode
-`600` under `/opt/cherryk/backups/postgres`, and removes archives older than 7 days.
+`600` under `/opt/cherryk/backups/postgres`, and removes archives older than 4.5
+days. Five daily archives remain and each is gone about 5 days after its dump.
+Pruning runs only after a successful backup: one failed run keeps the oldest
+archive for about 6 days, still inside the published 7-day expiry, and a second
+consecutive failure breaks it. Treat a failed backup unit as urgent.
 The host-local copies serve fast restores. Once the off-host transfer below is
 installed and its first run is verified, each verified archive also has an
 encrypted copy in OCI Object Storage, so losing the disk or the instance no longer

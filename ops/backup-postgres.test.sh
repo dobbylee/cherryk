@@ -52,16 +52,31 @@ grep -qx 'verified backup payload' "$backup_file" || fail "backup payload was no
 
 old_backup="$fixture/backups/cherryk-20000101T000000Z.dump"
 touch -t 200001010000 "$old_backup"
-if date -v-7d '+%Y%m%d%H%M.%S' >/dev/null 2>&1; then
-  just_over_seven_days=$(date -v-7d -v-1S '+%Y%m%d%H%M.%S')
+# With the default 7-day bound, archives older than 4.5 days (108 hours) are pruned,
+# so one failed daily run still leaves every archive under 7 days old.
+if date -v-1H '+%Y%m%d%H%M.%S' >/dev/null 2>&1; then
+  over_prune_age=$(date -v-109H '+%Y%m%d%H%M.%S')
+  four_days=$(date -v-96H '+%Y%m%d%H%M.%S')
 else
-  just_over_seven_days=$(date --date='7 days ago - 1 second' '+%Y%m%d%H%M.%S')
+  over_prune_age=$(date --date='109 hours ago' '+%Y%m%d%H%M.%S')
+  four_days=$(date --date='96 hours ago' '+%Y%m%d%H%M.%S')
 fi
-seven_day_backup="$fixture/backups/cherryk-seven-days-old.dump"
-touch -t "$just_over_seven_days" "$seven_day_backup"
+pruned_backup="$fixture/backups/cherryk-over-prune-age.dump"
+touch -t "$over_prune_age" "$pruned_backup"
+kept_backup="$fixture/backups/cherryk-four-days-old.dump"
+touch -t "$four_days" "$kept_backup"
 run_backup
 [[ ! -e $old_backup ]] || fail "expired backup was not pruned"
-[[ ! -e $seven_day_backup ]] || fail "backup older than seven days was not pruned"
+[[ ! -e $pruned_backup ]] || fail "backup older than four and a half days was not pruned"
+[[ -e $kept_backup ]] || fail "four-day-old backup was pruned"
+rm -f "$kept_backup"
+
+# A bound below 3 days would leave no margin for a failed run.
+for retention in 0 2 1000 7d; do
+  if CHERRYK_POSTGRES_BACKUP_RETENTION_DAYS=$retention run_backup >/dev/null 2>&1; then
+    fail "backup retention $retention was accepted"
+  fi
+done
 if find "$fixture/backups" -maxdepth 1 -type f -name '*XXXXXX*' | grep -q .; then
   fail "backup collision suffix was not expanded"
 fi
