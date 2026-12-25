@@ -27,8 +27,11 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Duration
 import java.util.Base64
 import java.util.HexFormat
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -141,6 +144,29 @@ class AccountExportEndpointIntegrationTest(
         val recorded = objectMapper.readTree(response.body())["securityEvents"].last()
         assertEquals("data_exported", recorded["type"].stringValue())
         assertEquals("${device.session.sessionId}", recorded["deviceId"].stringValue())
+    }
+
+    @Test
+    fun `a sixth download within an hour is refused, also when all are sent at once`() {
+        val device = signIn()
+        val replies = List(7) { CompletableFuture.supplyAsync { download(device) } }.map { it.get(20, TimeUnit.SECONDS) }
+        assertEquals(mapOf(200 to 5, 429 to 2), replies.groupingBy { it.statusCode() }.eachCount())
+        replies.filter { it.statusCode() == 429 }.forEach { refused ->
+            assertEquals(
+                """{"error":{"code":"rate_limited","message":"You can download your data up to 5 times an hour. Please try again later."}}""",
+                refused.body(),
+            )
+            assertEquals("3600", refused.headers().firstValue("Retry-After").get())
+            assertNull(refused.headers().firstValue("Content-Disposition").orElse(null))
+        }
+        assertEquals(5, events(device.session.userId).count { it == "data_exported" })
+        assertEquals(200, download(signIn()).statusCode(), "the limit is per account")
+
+        // An earlier refusal does not count and does not extend the wait.
+        clock.advance(Duration.ofHours(1) - Duration.ofSeconds(1))
+        assertEquals(429, download(signIn(device.session.userId)).statusCode())
+        clock.advance(Duration.ofSeconds(1))
+        assertEquals(200, download(signIn(device.session.userId)).statusCode())
     }
 
     @Test

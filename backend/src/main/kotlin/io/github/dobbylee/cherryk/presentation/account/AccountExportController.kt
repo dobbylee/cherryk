@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.presentation.account
 import io.github.dobbylee.cherryk.application.account.ACCOUNT_DATA_SCHEMA_VERSION
 import io.github.dobbylee.cherryk.application.account.AccountDataExport
 import io.github.dobbylee.cherryk.application.account.AccountDataExportService
+import io.github.dobbylee.cherryk.application.account.AccountExportLimitedException
 import io.github.dobbylee.cherryk.application.auth.AccountDeletedException
 import io.github.dobbylee.cherryk.application.auth.SignedInPrincipal
 import io.github.dobbylee.cherryk.platform.web.ApiErrorResponse
@@ -77,6 +78,13 @@ class AccountExportController(
     @ExceptionHandler(AccountDeletedException::class)
     fun accountDeleted(): ResponseEntity<ApiErrorResponse> =
         ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(apiError("unauthorized", "Authentication required."))
+
+    @ExceptionHandler(AccountExportLimitedException::class)
+    fun limitReached(exception: AccountExportLimitedException): ResponseEntity<ApiErrorResponse> =
+        ResponseEntity
+            .status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, exception.retryAfterSeconds.toString())
+            .body(apiError("rate_limited", exception.message.orEmpty()))
 
     /**
      * An error body would be appended to the file. Without a handled exception the server

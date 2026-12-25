@@ -128,6 +128,13 @@ interface AuthSessionStore {
         now: Instant,
     )
 
+    /** When events of this type happened after [after], oldest first. */
+    fun findEventTimes(
+        userId: Long,
+        type: AuthEventType,
+        after: Instant,
+    ): List<Instant>
+
     /** Deletes the Spring Session rows left from before the token sign-in. */
     fun deleteSpringSessions(userId: Long)
 

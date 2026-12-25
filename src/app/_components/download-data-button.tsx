@@ -3,10 +3,18 @@
 import { useState } from "react";
 import type { AuthSession } from "@/app/_hooks/use-auth-session";
 import { exportAccountData } from "@/lib/api/account";
+import { ApiRequestError } from "@/lib/api/client";
 
 const FILE_NAME = "cherryk-data.json";
 
-type DownloadStatus = "idle" | "loading" | "done" | "error";
+type DownloadStatus = "idle" | "loading" | "done" | "error" | "limited";
+
+const MESSAGES: Partial<Record<DownloadStatus, string>> = {
+  done: `${FILE_NAME} is ready in your downloads.`,
+  error: "We couldn’t prepare your file. Please try again.",
+  limited:
+    "You’ve asked for this file several times in the last hour. Please try again later.",
+};
 
 export function DownloadDataButton({
   session: { endSessionOn401, isStillSignedInAs },
@@ -30,7 +38,9 @@ export function DownloadDataButton({
       }
     } catch (error) {
       if (!endSessionOn401(error)) {
-        setStatus("error");
+        const isLimited =
+          error instanceof ApiRequestError && error.code === "rate_limited";
+        setStatus(isLimited ? "limited" : "error");
       }
     }
   }
@@ -51,10 +61,7 @@ export function DownloadDataButton({
         }`}
         role="status"
       >
-        {status === "done" ? `${FILE_NAME} is ready in your downloads.` : null}
-        {status === "error"
-          ? "We couldn’t prepare your file. Please try again."
-          : null}
+        {MESSAGES[status]}
       </p>
     </div>
   );

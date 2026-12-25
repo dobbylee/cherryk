@@ -227,6 +227,25 @@ class JdbcAuthSessionStore(
             .update()
     }
 
+    override fun findEventTimes(
+        userId: Long,
+        type: AuthEventType,
+        after: Instant,
+    ): List<Instant> =
+        jdbcClient
+            .sql(
+                """
+                SELECT occurred_at
+                FROM auth_events
+                WHERE user_id = :userId AND event_type = :type AND occurred_at > :after
+                ORDER BY occurred_at
+                """.trimIndent(),
+            ).param("userId", userId)
+            .param("type", type.databaseValue)
+            .param("after", after.toDatabase())
+            .query { resultSet, _ -> resultSet.getInstant("occurred_at") }
+            .list()
+
     // Spring Session stores the OIDC subject as the principal name.
     override fun deleteSpringSessions(userId: Long) {
         jdbcClient

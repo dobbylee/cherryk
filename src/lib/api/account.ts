@@ -6,7 +6,12 @@ import {
   type OnboardingRequest,
 } from "@/lib/contracts/account";
 import type { AccountDeletionRequest } from "@/lib/contracts/account-deletion";
-import { fetchBlob, fetchJson, fetchNoContent } from "./client";
+import {
+  ApiContractError,
+  fetchBlob,
+  fetchJson,
+  fetchNoContent,
+} from "./client";
 
 export function fetchAccount() {
   return fetchJson("/api/v1/account", AccountResponseSchema, {
@@ -41,8 +46,16 @@ export function signOutAccountSession(sessionId: string) {
   );
 }
 
-export function exportAccountData() {
-  return fetchBlob("/api/v1/account/export", { method: "POST" });
+export async function exportAccountData() {
+  const file = await fetchBlob("/api/v1/account/export", { method: "POST" });
+  // The backend breaks the connection off when it fails halfway, but a proxy can
+  // pass that on as a complete response. A truncated file is never valid JSON.
+  try {
+    JSON.parse(await file.text());
+  } catch {
+    throw new ApiContractError();
+  }
+  return file;
 }
 
 // Do not run this inside withAuthLock: a 401 refreshes the session, which needs

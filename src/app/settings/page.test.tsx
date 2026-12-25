@@ -192,6 +192,12 @@ describe("SettingsPage", () => {
     expect(saved).toEqual(["cherryk-data.json"]);
     expect(createObjectURL.mock.calls[0][0].size).toBe(19);
 
+    answers[EXPORT] = failure(429, "rate_limited");
+    press("Download my data");
+    expect(
+      await screen.findByText(/several times in the last hour/),
+    ).toBeTruthy();
+
     answers[EXPORT] = failure(500);
     press("Download my data");
     expect(
@@ -199,6 +205,21 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
     expect(saved).toHaveLength(1);
   });
+
+  it.each(["", '{"schemaVersion":1,"corrections":[{"id":"1"}'])(
+    "does not save an incomplete file: %j",
+    async (truncated) => {
+      const createObjectURL = vi.fn(() => "blob:1");
+      Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+      await openSettings();
+      answers[EXPORT] = () => new Response(truncated);
+      press("Download my data");
+      expect(
+        await screen.findByText(/We couldn’t prepare your file/),
+      ).toBeTruthy();
+      expect(createObjectURL).not.toHaveBeenCalled();
+    },
+  );
 
   it("deletes only after the word is typed, then says so on the home page", async () => {
     await openSettings();

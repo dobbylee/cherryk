@@ -8,7 +8,8 @@ const TimeSchema = z.iso.datetime();
 const UsageFeatureSchema = z.string().min(1);
 
 // The file served by POST /api/v1/account/export. The web client saves it as it
-// is and does not need to parse it. Strict, so that a field the backend starts to
+// is and only checks that the JSON is complete, because a proxy can end a broken
+// off response as if all of it had arrived. Strict, so that a field the backend starts to
 // send has to be added here on purpose.
 export const AccountDataFileSchema = z.strictObject({
   schemaVersion: z.literal(1),
