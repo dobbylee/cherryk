@@ -44,7 +44,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 import javax.sql.DataSource
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -268,28 +267,13 @@ class AccountDeletionEndpointIntegrationTest(
     @Test
     fun `a usage reservation that loses a deadlock to a deletion is a 401 without a provider call`() {
         val device = signIn()
-        val (correction, deletionResult) = correctionLosingADeadlockTo(device) {}
+        val (correction, deleted) = correctionLosingADeadlockTo(device)
 
-        assertTrue(deletionResult.getOrThrow())
+        assertTrue(deleted)
         assertUnauthorized(correction)
         assertEquals(0, hooks.providerCalls.get())
         assertEquals(0, usage(device, "usage_counters"))
         assertEquals(emptyList(), reportedErrors())
-    }
-
-    @Test
-    fun `a usage reservation that loses a deadlock runs again when the account stays`() {
-        val device = signIn()
-        val (correction, deletionResult) =
-            correctionLosingADeadlockTo(device) { throw IllegalStateException("The deletion fails after all.") }
-
-        assertFailsWith<IllegalStateException> { deletionResult.getOrThrow() }
-        assertEquals(200, correction.status, correction.body)
-        assertEquals(1, hooks.providerCalls.get())
-        // One from before the deadlock and exactly one from the request that was repeated.
-        assertEquals(2, usage(device, "usage_counters"))
-        assertEquals(2, usage(device, "usage_reservations"))
-        assertEquals(2, corrections(device))
     }
 
     /**
@@ -298,10 +282,7 @@ class AccountDeletionEndpointIntegrationTest(
      * once the reservation continues to the user row, both wait for each other. Only the
      * reservation checks for a deadlock before the test ends, so PostgreSQL aborts it.
      */
-    private fun correctionLosingADeadlockTo(
-        device: SignedInDevice,
-        afterDelete: () -> Unit,
-    ): Pair<Reply, Result<Boolean>> {
+    private fun correctionLosingADeadlockTo(device: SignedInDevice): Pair<Reply, Boolean> {
         assertEquals(200, correct(device).status, "creates both counters")
         hooks.reset()
         val attempts = AtomicInteger()
@@ -311,25 +292,17 @@ class AccountDeletionEndpointIntegrationTest(
                     attempts.incrementAndGet()
                     jdbcClient.sql("SET LOCAL deadlock_timeout = '1h'").update()
                 }
-                if (name == AuthSessionStore::deleteUser.name) {
-                    afterDelete()
-                }
             }
         return DriverManager.getConnection(pool.jdbcUrl, pool.username, pool.password).use { connection ->
             connection.autoCommit = false
             connection.createStatement().execute("SELECT 1 FROM global_usage_counters WHERE feature = 'correction' FOR UPDATE")
             val correction = async { correct(device) }
             locks.awaitBlocked(1)
-            val deletionResult =
-                async {
-                    runCatching {
-                        AccountDeletionService(slowToNotice, transactionManager).delete(device.session.userId)
-                    }
-                }
+            val deleted = async { AccountDeletionService(slowToNotice, transactionManager).delete(device.session.userId) }
             locks.awaitBlocked(2)
             connection.rollback()
 
-            (correction.result() to deletionResult.result()).also {
+            (correction.result() to deleted.result()).also {
                 assertEquals(1, attempts.get(), "the deletion must not have been the victim")
             }
         }

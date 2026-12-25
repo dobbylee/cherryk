@@ -3,19 +3,15 @@ package io.github.dobbylee.cherryk.presentation.account
 import io.github.dobbylee.cherryk.application.auth.AccountDeletionService
 import io.github.dobbylee.cherryk.application.auth.SignedInPrincipal
 import io.github.dobbylee.cherryk.platform.web.AuthCookies
-import io.github.dobbylee.cherryk.platform.web.apiError
 import io.github.dobbylee.cherryk.platform.web.endServletSession
 import io.github.dobbylee.cherryk.presentation.auth.AnswersAuthStorageFailures
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
-import org.springframework.http.ResponseEntity
-import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.web.HttpMediaTypeNotSupportedException
-import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
 
@@ -33,43 +29,30 @@ class AccountDeletionController(
      * alone: the next request then shows which of the two happened.
      */
     @PostMapping("/api/v1/account/deletion")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     fun delete(
         @AuthenticationPrincipal principal: SignedInPrincipal,
         @RequestBody payload: JsonNode,
         request: HttpServletRequest,
         response: HttpServletResponse,
-    ): ResponseEntity<Any> {
+    ) {
         val shownUserId = payload.textValue("userId")
         if (payload.textValue("confirmation") != CONFIRMATION || shownUserId?.matches(USER_ID) != true) {
-            return error(HttpStatus.BAD_REQUEST, "invalid_request", "The account deletion was not confirmed.")
+            throw AccountInvalidRequestException("The account deletion was not confirmed.")
         }
         // Tabs share cookies: another tab may have signed in with an account this one does not show.
         val userId = principal.applicationUser.id
         if (shownUserId != userId.toString()) {
-            return error(
-                HttpStatus.CONFLICT,
-                "account_changed",
-                "You are now signed in with a different account. Nothing was deleted.",
-            )
+            throw AccountChangedException("Nothing was deleted.")
         }
         if (!deletion.delete(userId)) {
-            return error(HttpStatus.UNAUTHORIZED, "unauthorized", "Authentication required.")
+            throw AccountAuthenticationException()
         }
         request.endServletSession()
         authCookies.clearSignedIn(response)
-        return ResponseEntity.noContent().build()
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException::class, HttpMediaTypeNotSupportedException::class)
-    fun requestBodyMustBeJson() = error(HttpStatus.BAD_REQUEST, "invalid_request", "Request body must be JSON.")
-
     private fun JsonNode.textValue(fieldName: String): String? = get(fieldName)?.takeIf(JsonNode::isString)?.stringValue()
-
-    private fun error(
-        status: HttpStatus,
-        code: String,
-        message: String,
-    ): ResponseEntity<Any> = ResponseEntity.status(status).body(apiError(code, message))
 
     private companion object {
         const val CONFIRMATION = "DELETE"

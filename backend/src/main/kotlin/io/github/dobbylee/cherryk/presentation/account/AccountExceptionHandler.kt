@@ -10,7 +10,7 @@ import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
-@RestControllerAdvice(assignableTypes = [AccountController::class])
+@RestControllerAdvice(assignableTypes = [AccountController::class, AccountDeletionController::class])
 class AccountExceptionHandler {
     @ExceptionHandler(AccountAuthenticationException::class)
     fun authenticationRequired(): ResponseEntity<ApiErrorResponse> =

@@ -2,7 +2,6 @@ package io.github.dobbylee.cherryk.infrastructure.config
 
 import io.github.dobbylee.cherryk.application.usage.DailyUsageLimitPolicy
 import io.github.dobbylee.cherryk.application.usage.DailyUsageQuotaService
-import io.github.dobbylee.cherryk.application.usage.DeadlockRetryingUsageQuota
 import io.github.dobbylee.cherryk.application.usage.GlobalDailyUsageLimitPolicy
 import io.github.dobbylee.cherryk.application.usage.UsageFeature
 import io.github.dobbylee.cherryk.application.usage.UsageQuota
@@ -72,7 +71,7 @@ class UsageMeteringConfiguration {
     fun meteredUsageQuota(
         quotaService: DailyUsageQuotaService,
         rejectionMetrics: UsageRejectionMetrics,
-    ): UsageQuota = MeteredUsageQuota(DeadlockRetryingUsageQuota(quotaService), rejectionMetrics)
+    ): UsageQuota = MeteredUsageQuota(quotaService, rejectionMetrics)
 
     @Bean
     fun usageRejectionMetrics(meterRegistry: MeterRegistry) = UsageRejectionMetrics(meterRegistry)

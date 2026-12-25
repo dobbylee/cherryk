@@ -81,7 +81,8 @@ function toRequestError(response: Response, payload: unknown) {
 // The backend rejects with 401 before running a request, so sending it once more
 // after a successful refresh cannot repeat work or usage charges. The exception is
 // an account deleted while the request ran: its session is gone, so it cannot be
-// refreshed and nothing is sent again.
+// refreshed and nothing is sent again, unless someone signed in again in the same
+// browser meanwhile. Then the request runs once more, for that account.
 async function sendRequest(
   path: string,
   init?: ApiRequestInit,

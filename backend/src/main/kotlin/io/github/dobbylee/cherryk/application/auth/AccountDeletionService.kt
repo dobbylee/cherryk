@@ -1,7 +1,7 @@
 package io.github.dobbylee.cherryk.application.auth
 
-import io.github.dobbylee.cherryk.application.retryingDeadlocks
 import org.springframework.transaction.PlatformTransactionManager
+import java.sql.SQLException
 import java.time.Instant
 
 /** Deletes an account and everything it owns in one transaction. */
@@ -32,19 +32,38 @@ class AccountDeletionService(
     private fun deleteIf(
         userId: Long,
         condition: () -> Boolean,
-    ): Boolean =
-        retryingDeadlocks(MAX_DEADLOCK_RETRIES) {
-            transactions.execute {
-                if (!store.lockUser(userId, UserRowLock.DELETE) || !condition()) {
-                    return@execute false
+    ): Boolean {
+        repeat(MAX_DEADLOCK_RETRIES) {
+            try {
+                return deleteOnce(userId, condition)
+            } catch (exception: RuntimeException) {
+                if (!exception.isDeadlock()) {
+                    throw exception
                 }
-                store.deleteSpringSessions(userId)
-                store.deleteUser(userId)
-                true
             }
         }
+        return deleteOnce(userId, condition)
+    }
+
+    private fun deleteOnce(
+        userId: Long,
+        condition: () -> Boolean,
+    ): Boolean =
+        transactions.execute {
+            if (!store.lockUser(userId, UserRowLock.DELETE) || !condition()) {
+                return@execute false
+            }
+            store.deleteSpringSessions(userId)
+            store.deleteUser(userId)
+            true
+        }
+
+    private fun Throwable.isDeadlock(): Boolean =
+        generateSequence(this) { it.cause }
+            .any { it is SQLException && it.sqlState == DEADLOCK_DETECTED }
 
     private companion object {
         const val MAX_DEADLOCK_RETRIES = 2
+        const val DEADLOCK_DETECTED = "40P01"
     }
 }

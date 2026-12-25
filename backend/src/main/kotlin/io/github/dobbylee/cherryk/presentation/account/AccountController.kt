@@ -63,7 +63,7 @@ class AccountController(
             OnboardingRequest.fromJson(payload)
                 ?: throw AccountInvalidRequestException("Onboarding request is invalid.")
         if (request.userId != userId.toString()) {
-            throw AccountChangedException()
+            throw AccountChangedException("Nothing was saved.")
         }
         val profile = profiles.completeOnboarding(userId, request.level, request.timeZone).orSignedOut()
         return OnboardingResponse(AccountUserResponse.from(profile))
@@ -112,6 +112,9 @@ class AccountInvalidRequestException(
     message: String,
 ) : RuntimeException(message)
 
-class AccountChangedException : RuntimeException("You are now signed in with a different account. Nothing was saved.")
+/** [outcome] tells what happened to the request. */
+class AccountChangedException(
+    outcome: String,
+) : RuntimeException("You are now signed in with a different account. $outcome")
 
 class AccountSessionNotFoundException : RuntimeException("Device session was not found.")
