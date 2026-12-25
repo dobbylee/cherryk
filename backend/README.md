@@ -250,8 +250,9 @@ Remove or rotate the bypass token after the maintenance window.
 
 The root-owned `/opt/cherryk/compose.yaml` runs `backend`, `postgres`, and `nginx`.
 `postgres` is pinned to `postgres:18.6`, uses the named
-`cherryk_postgres18_data` volume mounted at `/var/lib/postgresql`, and is never
-published to the host network. `/opt/cherryk/backend.env.production` and
+`cherryk_postgres18_data` volume mounted at `/var/lib/postgresql`, and is published
+only on the server's loopback address, `127.0.0.1:5434`, for operator access through
+an SSH tunnel. Never publish it on another address. `/opt/cherryk/backend.env.production` and
 `/opt/cherryk/postgres.env.production` are mode `600`; the deployment wrapper
 continues to replace only `backend` with `--no-deps`.
 
