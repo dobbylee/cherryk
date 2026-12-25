@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { UserLevels, type UserLevel } from "@/lib/contracts/common";
-import { GrammarTags, type GrammarTag } from "@/lib/contracts/grammar-tags";
+import { DetailTags, ErrorPatterns } from "@/lib/contracts/detail-tags";
 import {
   QuizRejectionReasons,
   type QuizRejectionReason,
   type QuizType,
 } from "@/lib/contracts/quiz";
+import { ClassificationFields } from "./_components/classification-fields";
+import { Field } from "./_components/field";
 import { QuizReviewPreview } from "./_components/quiz-review-preview";
+import { UnclassifiedQuizzes } from "./_components/unclassified-quizzes";
 import {
   useAdminQuizReview,
   type MessageTone,
@@ -20,8 +23,10 @@ export default function AdminQuizzesPage() {
   const {
     quizType,
     setQuizType,
-    tag,
-    setTag,
+    detailTag,
+    setDetailTag,
+    errorPattern,
+    setErrorPattern,
     difficulty,
     setDifficulty,
     count,
@@ -197,24 +202,23 @@ export default function AdminQuizzesPage() {
                 </select>
               </Field>
 
-              <Field
-                label={quizType === "vocabulary" ? "Tag (fixed)" : "Tag"}
-                htmlFor="quiz-tag"
-              >
-                <select
-                  className="form-control h-11 px-3 text-sm"
-                  disabled={quizType === "vocabulary"}
-                  id="quiz-tag"
-                  onChange={(event) => setTag(event.target.value as GrammarTag)}
-                  value={quizType === "vocabulary" ? "word_choice" : tag}
-                >
-                  {GrammarTags.map((option) => (
-                    <option key={option} value={option}>
-                      {formatLabel(option)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <ClassificationFields
+                detailTag={
+                  quizType === "vocabulary" ? "word_meaning" : detailTag
+                }
+                detailTags={
+                  quizType === "vocabulary" ? ["word_meaning"] : DetailTags
+                }
+                errorPattern={
+                  quizType === "vocabulary" ? undefined : errorPattern
+                }
+                errorPatterns={quizType === "vocabulary" ? [] : ErrorPatterns}
+                idPrefix="quiz"
+                onDetailTagChange={(next) => next && setDetailTag(next)}
+                onErrorPatternChange={setErrorPattern}
+                unsetDetailTag={false}
+                unsetErrorPattern
+              />
 
               <Field label="Difficulty" htmlFor="quiz-difficulty">
                 <select
@@ -325,25 +329,29 @@ export default function AdminQuizzesPage() {
                   {isEditing ? (
                     <>
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <Field label="Tag" htmlFor="draft-tag">
-                          <select
-                            className="form-control h-11 px-3 text-sm"
-                            disabled={activeDraft.quizType === "vocabulary"}
-                            id="draft-tag"
-                            onChange={(event) =>
-                              updateActiveDraft({
-                                tag: event.target.value as GrammarTag,
-                              })
-                            }
-                            value={activeDraft.tag}
-                          >
-                            {GrammarTags.map((option) => (
-                              <option key={option} value={option}>
-                                {formatLabel(option)}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
+                        <ClassificationFields
+                          detailTag={activeDraft.detailTag}
+                          detailTags={
+                            activeDraft.quizType === "vocabulary"
+                              ? ["word_meaning"]
+                              : DetailTags
+                          }
+                          errorPattern={activeDraft.errorPattern}
+                          errorPatterns={
+                            activeDraft.quizType === "vocabulary"
+                              ? []
+                              : ErrorPatterns
+                          }
+                          idPrefix="draft"
+                          onDetailTagChange={(next) =>
+                            updateActiveDraft({ detailTag: next })
+                          }
+                          onErrorPatternChange={(next) =>
+                            updateActiveDraft({ errorPattern: next })
+                          }
+                          unsetDetailTag={!activeDraft.savedDetailTag}
+                          unsetErrorPattern={!activeDraft.savedErrorPattern}
+                        />
 
                         <Field label="Difficulty" htmlFor="draft-difficulty">
                           <select
@@ -522,25 +530,10 @@ export default function AdminQuizzesPage() {
             </form>
           </section>
         </section>
+
+        <UnclassifiedQuizzes />
       </div>
     </main>
-  );
-}
-
-function Field({
-  children,
-  htmlFor,
-  label,
-}: {
-  children: React.ReactNode;
-  htmlFor: string;
-  label: string;
-}) {
-  return (
-    <label className="grid gap-2 text-sm font-semibold" htmlFor={htmlFor}>
-      {label}
-      {children}
-    </label>
   );
 }
 

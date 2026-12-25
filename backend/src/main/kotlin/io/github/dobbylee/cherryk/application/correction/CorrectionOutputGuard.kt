@@ -2,6 +2,7 @@ package io.github.dobbylee.cherryk.application.correction
 
 import io.github.dobbylee.cherryk.domain.grammar.DetailTag
 import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
+import io.github.dobbylee.cherryk.domain.grammar.hasErrorPattern
 import org.springframework.stereotype.Component
 
 @Component
@@ -67,15 +68,13 @@ private fun CorrectionMistake.withConsistentClassification(): CorrectionMistake 
         }
     val normalizedPattern =
         when {
-            normalizedTag in TAGS_WITHOUT_PATTERN -> null
+            !normalizedTag.hasErrorPattern() -> null
             originalPart.isBlank() -> ErrorPattern.OMISSION
             correctedPart.isBlank() -> ErrorPattern.ADDITION
             else -> errorPattern
         }
     return copy(detailTag = normalizedTag, errorPattern = normalizedPattern)
 }
-
-private val TAGS_WITHOUT_PATTERN = setOf(DetailTag.SPACING, DetailTag.WORD_ORDER, DetailTag.NATURALNESS)
 
 private fun String.withoutWhitespace(): String = filterNot(Char::isWhitespace)
 

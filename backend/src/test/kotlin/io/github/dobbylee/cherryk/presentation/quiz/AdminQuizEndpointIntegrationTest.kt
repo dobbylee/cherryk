@@ -9,11 +9,14 @@ import io.github.dobbylee.cherryk.application.quiz.QuizDraftUpdate
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProvider
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderException
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderInput
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
+import io.github.dobbylee.cherryk.domain.quiz.classifyNewQuiz
 import io.github.dobbylee.cherryk.domain.quiz.normalizeLearningTarget
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.github.dobbylee.cherryk.infrastructure.persistence.jpa.JpaQuizCommandStore
@@ -111,6 +114,8 @@ class AdminQuizEndpointIntegrationTest(
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.drafts[0].id").isString)
                 .andExpect(jsonPath("$.drafts[0].tag").value("particle_object"))
+                .andExpect(jsonPath("$.drafts[0].detailTag").value("particle_object"))
+                .andExpect(jsonPath("$.drafts[0].errorPattern").doesNotExist())
                 .andExpect(jsonPath("$.drafts[0].difficulty").value("beginner"))
                 .andExpect(jsonPath("$.drafts[0].choices.length()").value(4))
                 .andExpect(jsonPath("$.drafts[0].choices[1].isCorrect").value(true))
@@ -172,6 +177,7 @@ class AdminQuizEndpointIntegrationTest(
                     .with(csrf()),
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.drafts[0].quizType").value("vocabulary"))
+            .andExpect(jsonPath("$.drafts[0].detailTag").value("word_meaning"))
             .andExpect(jsonPath("$.drafts[0].questionEn").value("A place where people can borrow books."))
             .andExpect(jsonPath("$.drafts[0].sentenceKo").value(nullValue()))
             .andExpect(jsonPath("$.drafts[0].choices[0].text").value("도서관"))
@@ -354,6 +360,14 @@ class AdminQuizEndpointIntegrationTest(
             """{"tag":"particle_object","difficulty":"beginner","count":0}""",
             """{"tag":"particle_object","difficulty":"beginner","count":1,"instruction":42}""",
             """{"tag":"particle_object","difficulty":"beginner","count":1,"instruction":"${"x".repeat(1001)}"}""",
+            """{"difficulty":"beginner","count":1}""",
+            """{"errorPattern":"omission","difficulty":"beginner","count":1}""",
+            """{"tag":"particle_object","errorPattern":"omission","difficulty":"beginner","count":1}""",
+            """{"tag":"spacing","detailTag":"word_meaning","difficulty":"beginner","count":1}""",
+            """{"detailTag":"future","difficulty":"beginner","count":1}""",
+            """{"tag":"particle_object","detailTag":null,"difficulty":"beginner","count":1}""",
+            """{"detailTag":"word_meaning","errorPattern":"future","difficulty":"beginner","count":1}""",
+            """{"quizType":"vocabulary","detailTag":"spelling","difficulty":"beginner","count":1}""",
             "[]",
         ).forEach { request ->
             mockMvc
@@ -384,6 +398,9 @@ class AdminQuizEndpointIntegrationTest(
             """{"questionEn":42}""",
             invalidChoices(),
             """{"choices":[]}""",
+            """{"detailTag":null}""",
+            """{"detailTag":"future"}""",
+            """{"detailTag":"spacing","errorPattern":null}""",
         ).forEach { request ->
             mockMvc
                 .perform(
@@ -769,6 +786,228 @@ class AdminQuizEndpointIntegrationTest(
         assertEquals(originalContent.sentenceKo, findQuiz(revision.quizId).sentenceKo)
     }
 
+    @Test
+    fun `a detail tag drives generation and the server stores the derived v1 tag`() {
+        listOf(
+            Triple("word_collocation", "omission", "missing_word"),
+            Triple("particle_other", null, "particle_topic"),
+            Triple("spelling", "misformation", "word_choice"),
+        ).forEach { (detailTag, errorPattern, tag) ->
+            provider.reset()
+            provider.result = provider.result.map { it.copy(tag = GrammarTag.fromDatabase(tag)) }
+            val response =
+                mockMvc
+                    .perform(
+                        post(GENERATE_PATH)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                objectMapper.writeValueAsString(
+                                    listOfNotNull(
+                                        "detailTag" to detailTag,
+                                        errorPattern?.let { "errorPattern" to it },
+                                        "difficulty" to "beginner",
+                                        "count" to 1,
+                                    ).toMap(),
+                                ),
+                            ).with(adminUser())
+                            .with(csrf()),
+                    ).andExpect(status().isOk)
+                    .andExpect(jsonPath("$.drafts[0].tag").value(tag))
+                    .andExpect(jsonPath("$.drafts[0].detailTag").value(detailTag))
+                    .andReturn()
+                    .response
+            val draft = objectMapper.readTree(response.contentAsString).get("drafts").get(0)
+            assertEquals(errorPattern, draft.get("errorPattern")?.stringValue())
+            assertEquals(detailTag, provider.lastInput?.detailTag?.databaseValue)
+            assertEquals(errorPattern, provider.lastInput?.errorPattern?.databaseValue)
+            assertEquals(tag, provider.lastInput?.tag?.databaseValue)
+            assertEquals(
+                listOf(tag, DetailTag.fromDatabase(detailTag).category.databaseValue, detailTag, errorPattern),
+                storedClassification(draft.get("id").stringValue().toLong()),
+            )
+        }
+    }
+
+    @Test
+    fun `an admin tab that knows only v1 tags saves and approves without losing the detail tag`() {
+        val draftId = generateDraftId()
+        patchQuiz(draftId, """{"detailTag":"particle_object","errorPattern":"addition"}""")
+            .andExpect(status().isOk)
+
+        patchQuiz(draftId, validUpdateRequest()).andExpect(status().isOk)
+        patchQuiz(draftId, validUpdateRequest(status = "approved")).andExpect(status().isOk)
+
+        assertEquals("approved", findQuiz(draftId).status)
+        assertEquals(
+            listOf("particle_object", "particles", "particle_object", "addition"),
+            storedClassification(draftId),
+        )
+    }
+
+    @Test
+    fun `an update with an invalid classification is a client error`() {
+        val draftId = generateDraftId()
+        val before = storedClassification(draftId)
+
+        patchQuiz(draftId, """{"tag":"honorific","detailTag":"spacing","status":"approved"}""")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("invalid_request"))
+            .andExpect(jsonPath("$.error.message").value("Quiz classification is invalid."))
+
+        assertEquals("draft", findQuiz(draftId).status)
+        assertEquals(before, storedClassification(draftId))
+    }
+
+    @Test
+    fun `unclassified quizzes are listed oldest first in pages with a derived category`() {
+        // Two rows share created_at, and the third is older but has the highest id.
+        val ids =
+            listOf(5L, 5L, 1L).map { seconds ->
+                approvedQuiz(GrammarTag.VERB_CONJUGATION, NOW.plusSeconds(seconds))
+            }
+        val expected = listOf(ids[2], ids[0], ids[1])
+        jdbcClient
+            .sql("UPDATE quiz_questions SET category_code = NULL WHERE id = :id")
+            .param("id", ids[2])
+            .update()
+        val classified = approvedQuiz(GrammarTag.PARTICLE_OBJECT, NOW)
+        val draft = commands.createDraft(content("draft-${UUID.randomUUID()}").copy(tag = GrammarTag.HONORIFIC), NOW).quizId
+
+        val listed = mutableListOf<Long>()
+        var cursor: String? = null
+        do {
+            val request = get(UNCLASSIFIED_PATH).param("limit", "1").with(adminUser())
+            cursor?.let { request.param("cursor", it) }
+            val body =
+                mockMvc
+                    .perform(request)
+                    .andExpect(status().isOk)
+                    .andExpect(jsonPath("$.quizzes.length()").value(1))
+                    .andReturn()
+                    .response
+                    .contentAsString
+            val page = objectMapper.readTree(body)
+            val quiz = page.get("quizzes").get(0)
+            listed += quiz.get("id").stringValue().toLong()
+            if (listed.last() in ids) {
+                assertEquals("verb_conjugation", quiz.get("tag").stringValue())
+                assertEquals("verb_endings", quiz.get("category").stringValue())
+                assertEquals(4, quiz.get("choices").size())
+            }
+            cursor = page.get("nextCursor").takeUnless { it.isNull }?.stringValue()
+        } while (cursor != null)
+
+        assertEquals(expected, listed.filter { it in ids })
+        assertEquals(listed.distinct(), listed)
+        assertTrue(classified !in listed && draft !in listed)
+    }
+
+    @Test
+    fun `filling a classification reports conflicts and invalid values`() {
+        val id = approvedQuiz(GrammarTag.VERB_CONJUGATION, NOW)
+        listOf(
+            "[]",
+            "{}",
+            """{"detailTag":null}""",
+            """{"detailTag":"future"}""",
+            """{"detailTag":"ending_tense","errorPattern":null}""",
+            """{"detailTag":"word_meaning"}""",
+        ).forEach { request ->
+            patchQuiz(id, request, "/classification")
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.error.code").value("invalid_request"))
+        }
+
+        patchQuiz(id, """{"detailTag":"ending_tense","errorPattern":"misformation"}""", "/classification")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.quiz.id").value(id.toString()))
+            .andExpect(jsonPath("$.quiz.category").value("verb_endings"))
+            .andExpect(jsonPath("$.quiz.detailTag").value("ending_tense"))
+            .andExpect(jsonPath("$.quiz.errorPattern").value("misformation"))
+        patchQuiz(id, """{"detailTag":"ending_final"}""", "/classification")
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("classification_already_set"))
+        assertEquals(
+            listOf("verb_conjugation", "verb_endings", "ending_tense", "misformation"),
+            storedClassification(id),
+        )
+
+        patchQuiz(generateDraftId(), """{"detailTag":"particle_object"}""", "/classification")
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("quiz_not_approved"))
+        patchQuiz(Long.MAX_VALUE, """{"detailTag":"ending_final"}""", "/classification")
+            .andExpect(status().isNotFound)
+        listOf("limit=0", "limit=51", "limit=x", "cursor=%25", "cursor=bm9wZQ").forEach { query ->
+            mockMvc
+                .perform(get(java.net.URI.create("$UNCLASSIFIED_PATH?$query")).with(adminUser()))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.error.code").value("invalid_request"))
+        }
+    }
+
+    @Test
+    fun `classification endpoints require an admin and CSRF`() {
+        val id = approvedQuiz(GrammarTag.VERB_CONJUGATION, NOW)
+        val fill = {
+            patch("$ADMIN_QUIZ_PATH/$id/classification")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"detailTag":"ending_tense"}""")
+        }
+
+        mockMvc.perform(get(UNCLASSIFIED_PATH)).andExpect(status().isUnauthorized)
+        mockMvc
+            .perform(get(UNCLASSIFIED_PATH).with(adminUser(email = "learner@example.com")))
+            .andExpect(status().isForbidden)
+        mockMvc.perform(fill().with(csrf())).andExpect(status().isUnauthorized)
+        mockMvc
+            .perform(fill().with(adminUser(email = "learner@example.com")).with(csrf()))
+            .andExpect(status().isForbidden)
+        mockMvc.perform(fill().with(adminUser())).andExpect(status().isForbidden)
+
+        assertEquals(
+            listOf("verb_conjugation", "verb_endings", null, null),
+            storedClassification(id),
+        )
+    }
+
+    private fun approvedQuiz(
+        tag: GrammarTag,
+        createdAt: Instant,
+    ): Long {
+        val classification = classifyNewQuiz(QuizType.GRAMMAR, tag, null, null)
+        val id =
+            commands
+                .createDraft(
+                    content("classify-${UUID.randomUUID()}").copy(
+                        tag = tag,
+                        detailTag = classification.detailTag,
+                        errorPattern = classification.errorPattern,
+                    ),
+                    createdAt,
+                ).quizId
+        commands.approveDraft(id, createdAt.plusSeconds(60))
+        return id
+    }
+
+    private fun patchQuiz(
+        id: Long,
+        body: String,
+        suffix: String = "",
+    ) = mockMvc.perform(
+        patch("$ADMIN_QUIZ_PATH/$id$suffix")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body)
+            .with(adminUser())
+            .with(csrf()),
+    )
+
+    private fun storedClassification(id: Long): List<String?> =
+        jdbcClient
+            .sql("SELECT tag, category_code, detail_tag, error_pattern FROM quiz_questions WHERE id = :id")
+            .param("id", id)
+            .query { resultSet, _ -> (1..4).map(resultSet::getString) }
+            .single()
+
     private fun generateDraftId(): Long {
         val response =
             mockMvc
@@ -1112,6 +1351,12 @@ class ControllableQuizCommandStore(
         now: Instant,
     ) = delegate.rejectDraft(quizId, reason, now)
 
+    override fun fillClassification(
+        quizId: Long,
+        detailTag: DetailTag,
+        errorPattern: ErrorPattern?,
+    ) = delegate.fillClassification(quizId, detailTag, errorPattern)
+
     fun reset() {
         failOnCreateAttempt = null
         createAttempt = 0
@@ -1173,4 +1418,5 @@ private data class StoredRejection(
 
 private const val ADMIN_QUIZ_PATH = "/api/v1/admin/quizzes"
 private const val GENERATE_PATH = "$ADMIN_QUIZ_PATH/generate-drafts"
+private const val UNCLASSIFIED_PATH = "$ADMIN_QUIZ_PATH/unclassified"
 private const val TAG_COUNTS_PATH = "$ADMIN_QUIZ_PATH/tag-counts"

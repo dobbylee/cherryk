@@ -1,8 +1,12 @@
 package io.github.dobbylee.cherryk.presentation.quiz
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import io.github.dobbylee.cherryk.application.quiz.AdminQuizDraft
 import io.github.dobbylee.cherryk.application.quiz.AdminQuizTagCount
+import io.github.dobbylee.cherryk.application.quiz.QuizClassificationResult
 import io.github.dobbylee.cherryk.application.quiz.QuizCommandResult
+import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuiz
+import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuizPage
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 
 data class AdminQuizDraftGenerationResponse(
@@ -39,6 +43,11 @@ data class AdminQuizDraftResponse(
     val sentenceKo: String?,
     val choices: List<AdminQuizDraftChoiceResponse>,
     val answerExplanationEn: String,
+    // Omitted, not null, when unknown: the client contract has optional fields.
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val detailTag: String? = null,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val errorPattern: String? = null,
 ) {
     companion object {
         fun from(draft: AdminQuizDraft) =
@@ -54,6 +63,8 @@ data class AdminQuizDraftResponse(
                         .sortedBy(QuizChoiceContent::sortOrder)
                         .map(AdminQuizDraftChoiceResponse::from),
                 answerExplanationEn = draft.content.answerExplanationEn,
+                detailTag = draft.content.detailTag?.databaseValue,
+                errorPattern = draft.content.errorPattern?.databaseValue,
             )
     }
 }
@@ -91,3 +102,68 @@ data class AdminQuizStatusResponse(
 data class AdminQuizDeleteResponse(
     val deletedQuizId: String,
 )
+
+data class AdminUnclassifiedQuizzesResponse(
+    val quizzes: List<AdminUnclassifiedQuizResponse>,
+    val nextCursor: String?,
+) {
+    companion object {
+        fun from(page: UnclassifiedQuizPage) =
+            AdminUnclassifiedQuizzesResponse(
+                quizzes = page.quizzes.map(AdminUnclassifiedQuizResponse::from),
+                nextCursor = page.nextCursor?.encode(),
+            )
+    }
+}
+
+data class AdminUnclassifiedQuizResponse(
+    val id: String,
+    val quizType: String,
+    val tag: String,
+    val category: String,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val errorPattern: String?,
+    val difficulty: String,
+    val questionEn: String,
+    val sentenceKo: String?,
+    val choices: List<AdminQuizDraftChoiceResponse>,
+    val answerExplanationEn: String,
+) {
+    companion object {
+        fun from(quiz: UnclassifiedQuiz) =
+            AdminUnclassifiedQuizResponse(
+                id = quiz.id.toString(),
+                quizType = quiz.quizType.databaseValue,
+                tag = quiz.tag.databaseValue,
+                category = quiz.category.databaseValue,
+                errorPattern = quiz.errorPattern?.databaseValue,
+                difficulty = quiz.difficulty.databaseValue,
+                questionEn = quiz.questionEn,
+                sentenceKo = quiz.sentenceKo,
+                choices = quiz.choices.map(AdminQuizDraftChoiceResponse::from),
+                answerExplanationEn = quiz.answerExplanationEn,
+            )
+    }
+}
+
+data class AdminQuizClassificationResponse(
+    val quiz: AdminQuizClassificationResultResponse,
+)
+
+data class AdminQuizClassificationResultResponse(
+    val id: String,
+    val category: String,
+    val detailTag: String,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val errorPattern: String?,
+) {
+    companion object {
+        fun from(result: QuizClassificationResult.Success) =
+            AdminQuizClassificationResultResponse(
+                id = result.quizId.toString(),
+                category = result.category.databaseValue,
+                detailTag = result.detailTag.databaseValue,
+                errorPattern = result.errorPattern?.databaseValue,
+            )
+    }
+}

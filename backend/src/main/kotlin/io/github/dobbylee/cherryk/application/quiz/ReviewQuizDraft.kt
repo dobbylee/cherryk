@@ -51,23 +51,40 @@ class ReviewQuizDraft(
     private fun QuizCommandResult.requireSuccess(): QuizCommandResult.Success =
         when (this) {
             is QuizCommandResult.Success -> this
-            is QuizCommandResult.Failure ->
-                when (reason) {
-                    QuizCommandFailure.NOT_FOUND ->
-                        throw AdminQuizApplicationException(
-                            code = "quiz_not_found",
-                            message = "Quiz was not found.",
-                        )
-                    QuizCommandFailure.NOT_EDITABLE ->
-                        throw AdminQuizApplicationException(
-                            code = "quiz_not_editable",
-                            message = "Quiz is not an editable draft.",
-                        )
-                    QuizCommandFailure.INVALID_REVISION_TARGET ->
-                        throw AdminQuizApplicationException(
-                            code = "quiz_revision_invalid",
-                            message = "Quiz revision target is not available.",
-                        )
-                }
+            is QuizCommandResult.Failure -> throw reason.toApplicationException()
         }
 }
+
+internal fun QuizCommandFailure.toApplicationException(): AdminQuizApplicationException =
+    when (this) {
+        QuizCommandFailure.NOT_FOUND ->
+            AdminQuizApplicationException(
+                code = "quiz_not_found",
+                message = "Quiz was not found.",
+            )
+        QuizCommandFailure.NOT_EDITABLE ->
+            AdminQuizApplicationException(
+                code = "quiz_not_editable",
+                message = "Quiz is not an editable draft.",
+            )
+        QuizCommandFailure.INVALID_REVISION_TARGET ->
+            AdminQuizApplicationException(
+                code = "quiz_revision_invalid",
+                message = "Quiz revision target is not available.",
+            )
+        QuizCommandFailure.INVALID_CLASSIFICATION ->
+            AdminQuizApplicationException(
+                code = "invalid_request",
+                message = "Quiz classification is invalid.",
+            )
+        QuizCommandFailure.NOT_APPROVED ->
+            AdminQuizApplicationException(
+                code = "quiz_not_approved",
+                message = "Quiz is not approved.",
+            )
+        QuizCommandFailure.CLASSIFICATION_ALREADY_SET ->
+            AdminQuizApplicationException(
+                code = "classification_already_set",
+                message = "Quiz already has a detail tag.",
+            )
+    }

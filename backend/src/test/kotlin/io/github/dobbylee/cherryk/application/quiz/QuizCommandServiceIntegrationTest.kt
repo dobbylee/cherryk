@@ -1,7 +1,10 @@
 package io.github.dobbylee.cherryk.application.quiz
 
 import io.github.dobbylee.cherryk.PostgreSqlIntegrationTest
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
@@ -12,12 +15,15 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -26,6 +32,7 @@ import kotlin.test.assertIs
 class QuizCommandServiceIntegrationTest(
     @Autowired private val service: QuizCommandService,
     @Autowired private val jdbcClient: JdbcClient,
+    @Autowired private val transactionManager: PlatformTransactionManager,
 ) : PostgreSqlIntegrationTest() {
     @Test
     fun `creates edits and approves a complete standalone draft`() {
@@ -314,17 +321,13 @@ class QuizCommandServiceIntegrationTest(
     }
 
     @Test
-    fun `new drafts stay unclassified and revisions keep a migrated classification`() {
+    fun `a migrated missing_word revision keeps its classification and identity`() {
         val ids = mutableListOf<Long>()
         val migrated = StoredClassification("missing_word", "particles", "particle_object", "omission")
         try {
             val original =
                 service.createDraft(content().copy(tag = GrammarTag.MISSING_WORD), NOW)
             ids += original.quizId
-            assertEquals(
-                StoredClassification("missing_word", null, null, null),
-                classification(original.quizId),
-            )
             service.approveDraft(original.quizId, NOW.plusSeconds(1))
             jdbcClient
                 .sql(
@@ -343,10 +346,11 @@ class QuizCommandServiceIntegrationTest(
             ids += revision.quizId
             assertEquals(migrated, classification(revision.quizId))
 
-            // The current admin screen always sends the unchanged tag.
+            // A tab opened before the detail tag existed always sends the unchanged tag.
             listOf(
                 QuizDraftUpdate(answerExplanationEn = "Clearer."),
                 QuizDraftUpdate(tag = GrammarTag.MISSING_WORD, questionEn = "Choose the missing part."),
+                QuizDraftUpdate(detailTag = DetailTag.PARTICLE_OBJECT, errorPattern = ErrorPattern.OMISSION),
             ).forEachIndexed { index, update ->
                 assertIs<QuizCommandResult.Success>(
                     service.updateDraft(revision.quizId, update, NOW.plusSeconds(3L + index)),
@@ -354,7 +358,15 @@ class QuizCommandServiceIntegrationTest(
                 assertEquals(migrated, classification(revision.quizId))
                 assertEquals(fingerprint(original.quizId), fingerprint(revision.quizId))
             }
-            service.approveDraft(revision.quizId, NOW.plusSeconds(5))
+            assertEquals(1, learningTargetCount(original.quizId))
+            assertEquals(0, learningTargetCount(revision.quizId))
+            service.reviewDraft(
+                revision.quizId,
+                QuizDraftUpdate(tag = GrammarTag.MISSING_WORD),
+                QuizStatus.APPROVED,
+                NOW.plusSeconds(9),
+            )
+            assertEquals("approved", findQuiz(revision.quizId).status)
             assertEquals(migrated, classification(revision.quizId))
             assertEquals(migrated, classification(original.quizId))
         } finally {
@@ -363,30 +375,270 @@ class QuizCommandServiceIntegrationTest(
     }
 
     @Test
-    fun `changing a draft tag drops the classification of the old tag`() {
+    fun `changing only the answer of a migrated draft keeps the detail tag until an admin corrects it`() {
+        val ids = mutableListOf<Long>()
+        try {
+            val draft = service.createDraft(content().copy(tag = GrammarTag.MISSING_WORD), NOW)
+            ids += draft.quizId
+            storeClassification(draft.quizId, "'particles'", "'particle_object'", "'omission'")
+            val replacement =
+                content().choices.map { choice -> choice.copy(correct = choice.sortOrder == 0) }
+
+            assertIs<QuizCommandResult.Success>(
+                service.updateDraft(
+                    draft.quizId,
+                    QuizDraftUpdate(tag = GrammarTag.MISSING_WORD, choices = replacement),
+                    NOW.plusSeconds(1),
+                ),
+            )
+            assertEquals(
+                StoredClassification("missing_word", "particles", "particle_object", "omission"),
+                classification(draft.quizId),
+            )
+
+            assertIs<QuizCommandResult.Success>(
+                service.updateDraft(
+                    draft.quizId,
+                    QuizDraftUpdate(detailTag = DetailTag.PARTICLE_TOPIC),
+                    NOW.plusSeconds(2),
+                ),
+            )
+            assertEquals(
+                StoredClassification("particle_topic", "particles", "particle_topic", "omission"),
+                classification(draft.quizId),
+            )
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `changing a draft tag classifies it again by that tag`() {
         val ids = mutableListOf<Long>()
         try {
             val created = service.createDraft(content(), NOW)
             ids += created.quizId
             listOf(
-                "category_code = 'particles', detail_tag = 'particle_object'",
-                "category_code = 'particles'",
-            ).zip(listOf(GrammarTag.HONORIFIC, GrammarTag.SPACING)).forEach { (stored, tag) ->
-                jdbcClient
-                    .sql("UPDATE quiz_questions SET $stored WHERE id = :id")
-                    .param("id", created.quizId)
-                    .update()
+                GrammarTag.HONORIFIC to StoredClassification("honorific", "politeness_style", null, null),
+                GrammarTag.SPACING to StoredClassification("spacing", "spelling_spacing", "spacing", null),
+                GrammarTag.MISSING_WORD to StoredClassification("missing_word", "word_choice", null, "omission"),
+            ).forEach { (tag, expected) ->
+                storeClassification(created.quizId, "'particles'", "'particle_object'", "'addition'")
 
                 assertIs<QuizCommandResult.Success>(
                     service.updateDraft(created.quizId, QuizDraftUpdate(tag = tag), NOW.plusSeconds(1)),
                 )
 
-                assertEquals(
-                    StoredClassification(tag.databaseValue, null, null, null),
-                    classification(created.quizId),
-                )
+                assertEquals(expected, classification(created.quizId))
             }
         } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `an unmapped row keeps the reconcile mark until its classification changes`() {
+        val ids = mutableListOf<Long>()
+        try {
+            val original = service.createDraft(content().copy(tag = GrammarTag.VERB_CONJUGATION), NOW)
+            ids += original.quizId
+            storeClassification(original.quizId, "NULL", "NULL", "NULL")
+            service.approveDraft(original.quizId, NOW.plusSeconds(1))
+            val revision =
+                assertIs<QuizCommandResult.Success>(
+                    service.createRevision(original.quizId, NOW.plusSeconds(2)),
+                )
+            ids += revision.quizId
+
+            service.updateDraft(
+                revision.quizId,
+                QuizDraftUpdate(tag = GrammarTag.VERB_CONJUGATION, answerExplanationEn = "Clearer."),
+                NOW.plusSeconds(3),
+            )
+            assertEquals(
+                StoredClassification("verb_conjugation", null, null, null),
+                classification(revision.quizId),
+            )
+
+            service.updateDraft(
+                revision.quizId,
+                QuizDraftUpdate(detailTag = DetailTag.ENDING_FINAL),
+                NOW.plusSeconds(4),
+            )
+            assertEquals(
+                StoredClassification("verb_conjugation", "verb_endings", "ending_final", null),
+                classification(revision.quizId),
+            )
+            assertEquals(fingerprint(original.quizId), fingerprint(revision.quizId))
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `a detail tag that changes the tag passes the duplicate checks`() {
+        val ids = mutableListOf<Long>()
+        val marker = UUID.randomUUID().toString()
+        try {
+            val existing =
+                service.createDraft(content(marker).copy(tag = GrammarTag.PARTICLE_TOPIC), NOW)
+            ids += existing.quizId
+            val draft = service.createDraft(content(marker), NOW)
+            ids += draft.quizId
+            val before = classification(draft.quizId)
+            val beforeFingerprint = fingerprint(draft.quizId)
+
+            // particle_other shares the v1 tag, so it is checked against the same quizzes.
+            listOf(DetailTag.PARTICLE_TOPIC, DetailTag.PARTICLE_OTHER).forEach { detailTag ->
+                assertFailsWith<QuizDuplicateException> {
+                    service.updateDraft(draft.quizId, QuizDraftUpdate(detailTag = detailTag), NOW.plusSeconds(1))
+                }
+            }
+            assertEquals(before, classification(draft.quizId))
+            assertEquals(beforeFingerprint, fingerprint(draft.quizId))
+
+            assertIs<QuizCommandResult.Success>(
+                service.updateDraft(
+                    draft.quizId,
+                    QuizDraftUpdate(detailTag = DetailTag.PARTICLE_LOCATION),
+                    NOW.plusSeconds(2),
+                ),
+            )
+            assertEquals(2, learningTargetCount(draft.quizId))
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `an invalid classification changes nothing and approved quizzes refuse edits`() {
+        val ids = mutableListOf<Long>()
+        try {
+            val draft = service.createDraft(content(), NOW)
+            ids += draft.quizId
+            val before = classification(draft.quizId)
+            assertEquals(
+                QuizCommandResult.Failure(QuizCommandFailure.INVALID_CLASSIFICATION),
+                service.reviewDraft(
+                    draft.quizId,
+                    QuizDraftUpdate(
+                        questionEn = "Changed.",
+                        tag = GrammarTag.HONORIFIC,
+                        detailTag = DetailTag.SPACING,
+                    ),
+                    QuizStatus.APPROVED,
+                    NOW.plusSeconds(1),
+                ),
+            )
+            assertEquals(before, classification(draft.quizId))
+            assertEquals(
+                StoredQuiz("draft", "Choose the correct particle.", null),
+                findQuiz(draft.quizId),
+            )
+
+            service.approveDraft(draft.quizId, NOW.plusSeconds(2))
+            assertEquals(
+                QuizCommandResult.Failure(QuizCommandFailure.NOT_EDITABLE),
+                service.updateDraft(
+                    draft.quizId,
+                    QuizDraftUpdate(detailTag = DetailTag.PARTICLE_TOPIC),
+                    NOW.plusSeconds(3),
+                ),
+            )
+            assertEquals(before, classification(draft.quizId))
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `filling an approved quiz changes only its classification and only once`() {
+        val ids = mutableListOf<Long>()
+        try {
+            val quiz = service.createDraft(content().copy(tag = GrammarTag.HONORIFIC), NOW)
+            ids += quiz.quizId
+            assertEquals(
+                QuizClassificationResult.Failure(QuizCommandFailure.NOT_APPROVED),
+                service.fillClassification(quiz.quizId, DetailTag.SPEECH_LEVEL, null),
+            )
+            service.approveDraft(quiz.quizId, NOW.plusSeconds(1))
+            storeClassification(quiz.quizId, "NULL", "NULL", "NULL")
+            val before = contentSnapshot(quiz.quizId)
+
+            assertEquals(
+                QuizClassificationResult.Failure(QuizCommandFailure.INVALID_CLASSIFICATION),
+                service.fillClassification(quiz.quizId, DetailTag.NATURALNESS, null),
+            )
+            assertEquals(
+                StoredClassification("honorific", null, null, null),
+                classification(quiz.quizId),
+            )
+
+            assertEquals(
+                QuizClassificationResult.Success(
+                    quizId = quiz.quizId,
+                    category = LearningCategory.POLITENESS_STYLE,
+                    detailTag = DetailTag.SPEECH_LEVEL,
+                    errorPattern = ErrorPattern.SUBSTITUTION,
+                ),
+                service.fillClassification(quiz.quizId, DetailTag.SPEECH_LEVEL, ErrorPattern.SUBSTITUTION),
+            )
+            val filled =
+                StoredClassification("honorific", "politeness_style", "speech_level", "substitution")
+            assertEquals(filled, classification(quiz.quizId))
+            assertEquals(before, contentSnapshot(quiz.quizId))
+
+            listOf(DetailTag.HONORIFIC_SUBJECT, DetailTag.SPEECH_LEVEL).forEach { detailTag ->
+                assertEquals(
+                    QuizClassificationResult.Failure(QuizCommandFailure.CLASSIFICATION_ALREADY_SET),
+                    service.fillClassification(quiz.quizId, detailTag, null),
+                )
+            }
+            assertEquals(filled, classification(quiz.quizId))
+            assertEquals(
+                QuizClassificationResult.Failure(QuizCommandFailure.NOT_FOUND),
+                service.fillClassification(Long.MAX_VALUE, DetailTag.SPEECH_LEVEL, null),
+            )
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `concurrent fills of one approved quiz store only the first detail tag`() {
+        val ids = mutableListOf<Long>()
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val quiz = service.createDraft(content().copy(tag = GrammarTag.HONORIFIC), NOW)
+            ids += quiz.quizId
+            service.approveDraft(quiz.quizId, NOW.plusSeconds(1))
+
+            val second =
+                requireNotNull(
+                    TransactionTemplate(transactionManager).execute {
+                        assertIs<QuizClassificationResult.Success>(
+                            service.fillClassification(quiz.quizId, DetailTag.SPEECH_LEVEL, null),
+                        )
+                        val waiting =
+                            executor.submit<QuizClassificationResult> {
+                                service.fillClassification(quiz.quizId, DetailTag.HONORIFIC_SUBJECT, null)
+                            }
+                        // The first fill commits only after PostgreSQL reports the second one waiting for it.
+                        awaitBlockedByThisTransaction(waiting::isDone)
+                        waiting
+                    },
+                ).get(10, TimeUnit.SECONDS)
+
+            assertEquals(
+                QuizClassificationResult.Failure(QuizCommandFailure.CLASSIFICATION_ALREADY_SET),
+                second,
+            )
+            assertEquals(
+                StoredClassification("honorific", "politeness_style", "speech_level", null),
+                classification(quiz.quizId),
+            )
+        } finally {
+            executor.shutdownNow()
             deleteQuizzes(ids)
         }
     }
@@ -702,6 +954,73 @@ class QuizCommandServiceIntegrationTest(
                         },
                 )
             }.single()
+
+    private fun storeClassification(
+        id: Long,
+        category: String,
+        detailTag: String,
+        errorPattern: String,
+    ) {
+        jdbcClient
+            .sql(
+                """
+                UPDATE quiz_questions
+                SET category_code = $category, detail_tag = $detailTag, error_pattern = $errorPattern
+                WHERE id = :id
+                """.trimIndent(),
+            ).param("id", id)
+            .update()
+    }
+
+    private fun awaitBlockedByThisTransaction(finishedEarly: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            val blocked =
+                jdbcClient
+                    .sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM pg_locks
+                            WHERE NOT granted
+                              AND pg_backend_pid() = ANY (pg_blocking_pids(pid))
+                        )
+                        """.trimIndent(),
+                    ).query(Boolean::class.java)
+                    .single()
+            if (blocked) {
+                return
+            }
+            check(!finishedEarly()) { "The second fill did not wait for the first." }
+            Thread.onSpinWait()
+        }
+        throw TimeoutException("The second fill never waited for the first.")
+    }
+
+    /** Everything about the quiz except its classification. */
+    private fun contentSnapshot(id: Long): String =
+        jdbcClient
+            .sql(
+                """
+                SELECT concat(
+                    to_jsonb(quiz) - 'category_code' - 'detail_tag' - 'error_pattern',
+                    (SELECT jsonb_agg(to_jsonb(choice) ORDER BY choice.id)
+                     FROM quiz_choices choice WHERE choice.quiz_question_id = quiz.id),
+                    (SELECT jsonb_agg(to_jsonb(target) ORDER BY target.id)
+                     FROM quiz_learning_targets target WHERE target.quiz_question_id = quiz.id)
+                )
+                FROM quiz_questions quiz
+                WHERE quiz.id = :id
+                """.trimIndent(),
+            ).param("id", id)
+            .query(String::class.java)
+            .single()
+
+    private fun learningTargetCount(id: Long): Int =
+        jdbcClient
+            .sql("SELECT count(*) FROM quiz_learning_targets WHERE quiz_question_id = :id")
+            .param("id", id)
+            .query(Int::class.java)
+            .single()
 
     private fun classification(id: Long): StoredClassification =
         jdbcClient

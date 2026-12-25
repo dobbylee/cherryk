@@ -44,6 +44,39 @@ describe("QuizDraftInputSchema", () => {
       }).success,
     ).toBe(false);
   });
+
+  it.each([
+    [{ detailTag: "speech_level" }, true],
+    [{ detailTag: "word_meaning", errorPattern: "omission" }, true],
+    [{ quizType: "vocabulary", detailTag: "word_meaning" }, true],
+    [{}, false],
+    [{ errorPattern: "omission" }, false],
+    [{ tag: "particle_object", errorPattern: "omission" }, false],
+    [{ quizType: "vocabulary", detailTag: "spelling" }, false],
+  ])("checks the classification of %j", (classification, valid) => {
+    expect(
+      QuizDraftInputSchema.safeParse({
+        quizType: "grammar",
+        difficulty: "beginner",
+        count: 1,
+        ...classification,
+      }).success,
+    ).toBe(valid);
+  });
+
+  it("accepts drafts from a server that does not send a detail tag", () => {
+    const [draft] = fixtures.adminQuizDraftResponse.drafts;
+    const legacyDraft = {
+      ...draft,
+      detailTag: undefined,
+      errorPattern: undefined,
+    };
+    expect(
+      AdminQuizDraftGenerationResponseSchema.safeParse({
+        drafts: [legacyDraft],
+      }).success,
+    ).toBe(true);
+  });
 });
 
 describe("QuizRecommendationQuerySchema", () => {

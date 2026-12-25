@@ -2,16 +2,21 @@ package io.github.dobbylee.cherryk.presentation.quiz
 
 import io.github.dobbylee.cherryk.application.quiz.AdminQuizDraftRequest
 import io.github.dobbylee.cherryk.application.quiz.AdminQuizUpdate
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.quiz.InvalidQuizClassificationException
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizClassification
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
+import io.github.dobbylee.cherryk.domain.quiz.classifyNewQuiz
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import tools.jackson.databind.JsonNode
 
 data class AdminQuizDraftCreateRequest(
     val quizType: QuizType,
-    val tag: GrammarTag,
+    val classification: QuizClassification,
     val difficulty: UserLevel,
     val count: Int,
     val instruction: String?,
@@ -19,7 +24,7 @@ data class AdminQuizDraftCreateRequest(
     fun toApplicationRequest() =
         AdminQuizDraftRequest(
             quizType = quizType,
-            tag = tag,
+            classification = classification,
             difficulty = difficulty,
             count = count,
             instruction = instruction,
@@ -36,13 +41,16 @@ data class AdminQuizDraftCreateRequest(
                 } else {
                     QuizType.GRAMMAR
                 }
-            val tag =
-                payload.textValue("tag")
-                    ?.let(GrammarTag::fromDatabaseOrNull)
-                    ?: return null
-            if (quizType == QuizType.VOCABULARY && tag != GrammarTag.WORD_CHOICE) {
-                return null
-            }
+            val tag = payload.optionalGrammarTag() ?: if (payload.has("tag")) return null else null
+            val detailTag = payload.optionalDetailTag() ?: if (payload.has("detailTag")) return null else null
+            val errorPattern =
+                payload.optionalErrorPattern() ?: if (payload.has("errorPattern")) return null else null
+            val classification =
+                try {
+                    classifyNewQuiz(quizType, tag, detailTag, errorPattern)
+                } catch (exception: InvalidQuizClassificationException) {
+                    return null
+                }
             val difficultyValue = payload.textValue("difficulty") ?: return null
             val difficulty =
                 UserLevel.entries.firstOrNull { it.databaseValue == difficultyValue }
@@ -58,7 +66,7 @@ data class AdminQuizDraftCreateRequest(
                 } else {
                     null
                 }
-            return AdminQuizDraftCreateRequest(quizType, tag, difficulty, count, instruction)
+            return AdminQuizDraftCreateRequest(quizType, classification, difficulty, count, instruction)
         }
     }
 }
@@ -71,6 +79,8 @@ data class AdminQuizUpdateRequest(
     val choices: List<AdminQuizChoiceUpdate>?,
     val answerExplanationEn: String?,
     val status: QuizStatus?,
+    val detailTag: DetailTag? = null,
+    val errorPattern: ErrorPattern? = null,
 ) {
     fun toApplicationUpdate() =
         AdminQuizUpdate(
@@ -81,6 +91,8 @@ data class AdminQuizUpdateRequest(
             choices = choices?.map(AdminQuizChoiceUpdate::toContent),
             answerExplanationEn = answerExplanationEn,
             status = status,
+            detailTag = detailTag,
+            errorPattern = errorPattern,
         )
 
     companion object {
@@ -88,10 +100,11 @@ data class AdminQuizUpdateRequest(
             if (!payload.isObject || UPDATE_FIELDS.none(payload::has)) {
                 return null
             }
-            val tag =
-                payload.optionalText("tag")
-                    ?.let(GrammarTag::fromDatabaseOrNull)
-                    ?: if (payload.has("tag")) return null else null
+            val tag = payload.optionalGrammarTag() ?: if (payload.has("tag")) return null else null
+            // An explicit null is refused: a detail tag can be replaced but not cleared.
+            val detailTag = payload.optionalDetailTag() ?: if (payload.has("detailTag")) return null else null
+            val errorPattern =
+                payload.optionalErrorPattern() ?: if (payload.has("errorPattern")) return null else null
             val difficulty =
                 payload.optionalText("difficulty")?.let { value ->
                     UserLevel.entries.firstOrNull { it.databaseValue == value }
@@ -120,7 +133,26 @@ data class AdminQuizUpdateRequest(
                 choices = choices,
                 answerExplanationEn = answerExplanationEn,
                 status = status,
+                detailTag = detailTag,
+                errorPattern = errorPattern,
             )
+        }
+    }
+}
+
+data class AdminQuizClassificationRequest(
+    val detailTag: DetailTag,
+    val errorPattern: ErrorPattern?,
+) {
+    companion object {
+        fun fromJson(payload: JsonNode): AdminQuizClassificationRequest? {
+            if (!payload.isObject) {
+                return null
+            }
+            val detailTag = payload.optionalDetailTag() ?: return null
+            val errorPattern =
+                payload.optionalErrorPattern() ?: if (payload.has("errorPattern")) return null else null
+            return AdminQuizClassificationRequest(detailTag, errorPattern)
         }
     }
 }
@@ -176,6 +208,14 @@ data class AdminQuizChoiceUpdate(
 private fun JsonNode.textValue(fieldName: String): String? =
     get(fieldName)?.takeIf(JsonNode::isString)?.stringValue()
 
+private fun JsonNode.optionalGrammarTag(): GrammarTag? = textValue("tag")?.let(GrammarTag::fromDatabaseOrNull)
+
+private fun JsonNode.optionalDetailTag(): DetailTag? =
+    textValue("detailTag")?.let { value -> DetailTag.entries.firstOrNull { it.databaseValue == value } }
+
+private fun JsonNode.optionalErrorPattern(): ErrorPattern? =
+    textValue("errorPattern")?.let { value -> ErrorPattern.entries.firstOrNull { it.databaseValue == value } }
+
 private fun JsonNode.optionalText(fieldName: String): String? = textValue(fieldName)
 
 private fun JsonNode.optionalNonBlankText(fieldName: String): String? =
@@ -201,6 +241,8 @@ private val UPDATE_FIELDS =
         "choices",
         "answerExplanationEn",
         "status",
+        "detailTag",
+        "errorPattern",
     )
 private val ADMIN_CHOICE_UPDATE_FIELDS = setOf("text", "isCorrect", "sortOrder")
 private val ADMIN_UPDATE_STATUSES = setOf(QuizStatus.DRAFT, QuizStatus.APPROVED)

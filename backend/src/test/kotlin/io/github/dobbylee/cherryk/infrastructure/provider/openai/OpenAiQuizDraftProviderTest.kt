@@ -2,7 +2,12 @@ package io.github.dobbylee.cherryk.infrastructure.provider.openai
 
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderException
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderInput
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.hasErrorPattern
+import io.github.dobbylee.cherryk.domain.grammar.legacyTag
+import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -23,6 +28,7 @@ import org.springframework.test.web.client.response.MockRestResponseCreators.wit
 import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
+import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.SocketTimeoutException
 import java.time.Duration
@@ -142,6 +148,106 @@ class OpenAiQuizDraftProviderTest {
             localProvider.generate(input(tag = tag))
 
             localServer.verify()
+        }
+    }
+
+    @Test
+    fun `gives every detail tag and pattern its own construction rule`() {
+        val rulesByDetailTag =
+            DetailTag.entries.associateWith { detailTag ->
+                val (instructions, providerInput) = requestFor(input(tag = legacyTag(detailTag, null), detailTag = detailTag))
+                assertEquals(detailTag.databaseValue, providerInput["detailTag"].stringValue())
+                assertTrue(providerInput["errorPattern"].isNull)
+                instructions.lines().single { it.startsWith("detailTag is the exact learning target") }
+            }
+        assertEquals(DetailTag.entries.size, rulesByDetailTag.values.toSet().size)
+        assertTrue(rulesByDetailTag.getValue(DetailTag.PARTICLE_OTHER).contains("도, 만, 의"))
+
+        val rulesByPattern =
+            ErrorPattern.entries.associateWith { pattern ->
+                val (instructions, providerInput) =
+                    requestFor(
+                        input(
+                            tag = legacyTag(DetailTag.WORD_MEANING, pattern),
+                            detailTag = DetailTag.WORD_MEANING,
+                            errorPattern = pattern,
+                        ),
+                    )
+                assertEquals(pattern.databaseValue, providerInput["errorPattern"].stringValue())
+                instructions.lines().single { it.startsWith("errorPattern is the learner error") }
+            }
+        assertEquals(ErrorPattern.entries.size, rulesByPattern.values.toSet().size)
+    }
+
+    @Test
+    fun `speech level quizzes do not ask for honorific vocabulary`() {
+        val (instructions, _) =
+            requestFor(input(tag = GrammarTag.HONORIFIC, detailTag = DetailTag.SPEECH_LEVEL))
+
+        assertTrue(instructions.contains("distinct correctAnswer for every question"))
+        assertTrue(!instructions.contains("Vary the learning target across honorific particles"))
+    }
+
+    @Test
+    fun `the pattern rule never contradicts the detail tag rule`() {
+        DetailTag.entries.filter(DetailTag::hasErrorPattern).forEach { detailTag ->
+            ErrorPattern.entries.forEach { pattern ->
+                val (instructions, _) =
+                    requestFor(
+                        input(tag = legacyTag(detailTag, pattern), detailTag = detailTag, errorPattern = pattern),
+                    )
+                val rules = instructions.lines()
+                val patternRule = rules.single { it.startsWith("errorPattern is the learner error") }
+
+                assertTrue(patternRule.contains("follow the detailTag rule"))
+                assertTrue(
+                    rules.count { it.contains("every distractor", ignoreCase = true) } <= 1,
+                    "$detailTag with $pattern",
+                )
+                assertTrue(!Regex("\\b(every|all|each)\\b", RegexOption.IGNORE_CASE).containsMatchIn(patternRule))
+            }
+        }
+    }
+
+    @Test
+    fun `removes a Korean instruction that names the detail tag`() {
+        listOf(
+            DetailTag.ENDING_TENSE to "시제를",
+            DetailTag.ENDING_TENSE to "어미를",
+            DetailTag.ENDING_CONNECTIVE to "어미를",
+            DetailTag.ENDING_FINAL to "어미를",
+            DetailTag.ENDING_ADNOMINAL to "어미를",
+            DetailTag.SPELLING to "맞춤법을",
+            DetailTag.SPELLING to "표기를",
+            DetailTag.SPEECH_LEVEL to "말투를",
+            DetailTag.SPEECH_LEVEL to "문체를",
+        ).forEach { (detailTag, term) ->
+            assertEquals(
+                "저는 가요.",
+                sentenceFor(detailTag, "다음 빈칸에 맞는 $term 고르세요: 저는 가요."),
+                "$detailTag with $term",
+            )
+        }
+    }
+
+    @Test
+    fun `keeps a leading sentence that names no term of the detail tag`() {
+        listOf(DetailTag.CONJUGATION_FORM, DetailTag.WORD_MEANING, DetailTag.PARTICLE_OTHER).forEach { detailTag ->
+            val sentence = "다음 빈칸에 맞는 어미를 고르세요: 저는 가요."
+            assertEquals(sentence, sentenceFor(detailTag, sentence), "$detailTag")
+        }
+    }
+
+    @Test
+    fun `asks a question that fits the detail tag`() {
+        listOf(
+            DetailTag.ENDING_CONNECTIVE to "Choose the correct verb ending.",
+            DetailTag.CONJUGATION_FORM to "Choose the correctly conjugated verb.",
+            DetailTag.SPELLING to "Choose the correctly spelled answer.",
+            DetailTag.SPEECH_LEVEL to "Choose the answer in the matching speech level.",
+            DetailTag.PARTICLE_OTHER to "Choose the correct particle.",
+        ).forEach { (detailTag, question) ->
+            assertEquals(question, generateFor(detailTag, "저는 가요.").questionEn)
         }
     }
 
@@ -640,17 +746,73 @@ class OpenAiQuizDraftProviderTest {
         server.verify()
     }
 
+    private fun providerFor(builder: RestClient.Builder) =
+        OpenAiQuizDraftProvider(
+            restClient = builder.build(),
+            properties = properties(),
+            objectMapper = objectMapper,
+            meterRegistry = meterRegistry,
+            randomIndex = { 0 },
+        )
+
+    private fun sentenceFor(
+        detailTag: DetailTag,
+        sentenceKo: String,
+    ) = generateFor(detailTag, sentenceKo).sentenceKo
+
+    private fun generateFor(
+        detailTag: DetailTag,
+        sentenceKo: String,
+    ): QuizContent {
+        val builder = RestClient.builder()
+        MockRestServiceServer
+            .bindTo(builder)
+            .build()
+            .expect(requestTo(RESPONSES_URL))
+            .andRespond(
+                withSuccess(
+                    response(validOutput().replace(GRAMMAR_SENTENCE, sentenceKo)),
+                    MediaType.APPLICATION_JSON,
+                ),
+            )
+        return providerFor(builder)
+            .generate(input(tag = legacyTag(detailTag, null), detailTag = detailTag))
+            .single()
+    }
+
+    /** The instructions and the JSON input that a request sends to the provider. */
+    private fun requestFor(input: QuizDraftProviderInput): Pair<String, JsonNode> {
+        val builder = RestClient.builder()
+        val localServer = MockRestServiceServer.bindTo(builder).build()
+        lateinit var sent: Pair<String, JsonNode>
+        localServer
+            .expect(requestTo(RESPONSES_URL))
+            .andExpect { request ->
+                val requestJson = objectMapper.readTree((request as MockClientHttpRequest).bodyAsString)
+                sent =
+                    requestJson["instructions"].stringValue() to
+                    objectMapper.readTree(requestJson["input"].stringValue())
+            }.andRespond(withSuccess(response(validOutput()), MediaType.APPLICATION_JSON))
+        providerFor(builder).generate(input)
+        localServer.verify()
+        return sent
+    }
+
     private fun input(
         count: Int = 1,
         instruction: String? = null,
         quizType: QuizType = QuizType.GRAMMAR,
         tag: GrammarTag = GrammarTag.PARTICLE_OBJECT,
+        detailTag: DetailTag? = null,
+        errorPattern: ErrorPattern? = null,
     ) = QuizDraftProviderInput(
         tag = tag,
         difficulty = UserLevel.BEGINNER,
         count = count,
         instruction = instruction,
         quizType = quizType,
+        detailTag = detailTag,
+        errorPattern = errorPattern,
         vocabularyTargets =
             if (quizType == QuizType.VOCABULARY) {
                 listOf("도서관")

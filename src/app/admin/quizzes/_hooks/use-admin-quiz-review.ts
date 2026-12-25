@@ -11,6 +11,7 @@ import {
 import {
   buildAdminQuizUpdateRequest,
   toEditableAdminQuizDraft,
+  withSavedClassification,
   type EditableAdminQuizChoice,
   type EditableAdminQuizDraft,
 } from "@/lib/adminQuizReview";
@@ -21,7 +22,11 @@ import {
   updateAdminQuiz,
 } from "@/lib/api/adminQuizzes";
 import type { UserLevel } from "@/lib/contracts/common";
-import type { GrammarTag } from "@/lib/contracts/grammar-tags";
+import {
+  hasErrorPattern,
+  type DetailTag,
+  type ErrorPattern,
+} from "@/lib/contracts/detail-tags";
 import type {
   AdminQuizTagCount,
   QuizRejectionReason,
@@ -36,7 +41,8 @@ export type MessageTone = "neutral" | "save" | "approve" | "reject" | "error";
 
 export function useAdminQuizReview() {
   const [quizType, setQuizType] = useState<QuizType>("grammar");
-  const [tag, setTag] = useState<GrammarTag>("particle_object");
+  const [detailTag, setDetailTag] = useState<DetailTag>("particle_object");
+  const [errorPattern, setErrorPattern] = useState<ErrorPattern | undefined>();
   const [difficulty, setDifficulty] = useState<UserLevel>("beginner");
   const [count, setCount] = useState(3);
   const [instruction, setInstruction] = useState("");
@@ -136,7 +142,14 @@ export function useAdminQuizReview() {
       const trimmedInstruction = instruction.trim();
       const response = await generateAdminQuizDrafts({
         quizType,
-        tag: quizType === "vocabulary" ? "word_choice" : tag,
+        ...(quizType === "vocabulary"
+          ? { detailTag: "word_meaning" as const }
+          : {
+              detailTag,
+              ...(errorPattern && hasErrorPattern(detailTag)
+                ? { errorPattern }
+                : {}),
+            }),
         difficulty,
         count,
         ...(trimmedInstruction ? { instruction: trimmedInstruction } : {}),
@@ -183,6 +196,9 @@ export function useAdminQuizReview() {
 
     try {
       await updateAdminQuiz(activeDraft.id, update);
+      updateDraft(activeDraft.id, (draft) =>
+        withSavedClassification(draft, update),
+      );
       setIsEditing(false);
       await refreshTagCounts();
       showMessage("Changes saved.", "save");
@@ -334,8 +350,10 @@ export function useAdminQuizReview() {
   return {
     quizType,
     setQuizType,
-    tag,
-    setTag,
+    detailTag,
+    setDetailTag,
+    errorPattern,
+    setErrorPattern,
     difficulty,
     setDifficulty,
     count,

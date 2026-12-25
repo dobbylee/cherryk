@@ -49,12 +49,14 @@ class GenerateQuizDrafts(
                 val input =
                     QuizDraftProviderInput(
                         quizType = request.quizType,
-                        tag = request.tag,
+                        tag = request.classification.tag,
                         difficulty = request.difficulty,
                         count = generationCount,
                         instruction = request.instruction,
                         vocabularyTargets = vocabularyTargetsForRound,
                         avoidLearningTargets = batch.retryExclusions,
+                        detailTag = request.classification.detailTag,
+                        errorPattern = request.classification.errorPattern,
                     )
                 val contents = generateContents(input)
                 outputGuard.validate(contents, input)
@@ -62,7 +64,15 @@ class GenerateQuizDrafts(
                 batch.excludeGenerated(contents)
             }
 
-            commands.createDrafts(batch.contents, clock.instant()).map { created ->
+            // The provider follows the requested classification but does not decide it.
+            val classified =
+                batch.contents.map { content ->
+                    content.copy(
+                        detailTag = request.classification.detailTag,
+                        errorPattern = request.classification.errorPattern,
+                    )
+                }
+            commands.createDrafts(classified, clock.instant()).map { created ->
                 AdminQuizDraft(
                     id = created.result.quizId,
                     content = created.content,

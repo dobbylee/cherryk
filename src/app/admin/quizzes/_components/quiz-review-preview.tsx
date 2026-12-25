@@ -1,5 +1,9 @@
 import type { EditableAdminQuizDraft } from "@/lib/adminQuizReview";
 import { formatLabel } from "../_lib/admin-quiz-label";
+import {
+  detailTagLabels,
+  errorPatternLabels,
+} from "../_lib/classification-labels";
 
 export function QuizReviewPreview({
   draft,
@@ -13,8 +17,15 @@ export function QuizReviewPreview({
           {formatLabel(draft.quizType)}
         </span>
         <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1">
-          {formatLabel(draft.tag)}
+          {draft.detailTag
+            ? detailTagLabels[draft.detailTag]
+            : `${formatLabel(draft.tag)} · No detail tag`}
         </span>
+        {draft.errorPattern ? (
+          <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1">
+            {errorPatternLabels[draft.errorPattern]}
+          </span>
+        ) : null}
         <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1">
           {formatLabel(draft.difficulty)}
         </span>

@@ -6,10 +6,13 @@ import { ApiErrorSchema } from "./common";
 import { CorrectionInputSchema, CorrectionResponseSchema } from "./correction";
 import { OCRExtractResponseSchema } from "./ocr";
 import {
+  AdminQuizClassificationRequestSchema,
+  AdminQuizClassificationResponseSchema,
   AdminQuizDeleteResponseSchema,
   AdminQuizDraftGenerationResponseSchema,
   AdminQuizUpdateRequestSchema,
   AdminQuizUpdateResponseSchema,
+  AdminUnclassifiedQuizzesResponseSchema,
   QuizAttemptRequestSchema,
   QuizAttemptResponseSchema,
   QuizDraftInputSchema,
@@ -19,7 +22,7 @@ import {
 
 describe("Spring migration API fixtures", () => {
   it("remain valid examples of every public v1 contract", () => {
-    expect(fixtures.version).toBe(4);
+    expect(fixtures.version).toBe(5);
     expect(
       LearningRhythmResponseSchema.parse(fixtures.learningRhythmResponse),
     ).toEqual(fixtures.learningRhythmResponse);
@@ -72,5 +75,26 @@ describe("Spring migration API fixtures", () => {
     expect(
       AdminQuizDeleteResponseSchema.parse(fixtures.adminQuizDeleteResponse),
     ).toEqual(fixtures.adminQuizDeleteResponse);
+    expect(
+      QuizDraftInputSchema.parse(fixtures.adminQuizDetailDraftRequest),
+    ).toEqual(fixtures.adminQuizDetailDraftRequest);
+    expect(
+      AdminQuizUpdateRequestSchema.parse(fixtures.adminQuizDetailUpdateRequest),
+    ).toEqual(fixtures.adminQuizDetailUpdateRequest);
+    expect(
+      AdminUnclassifiedQuizzesResponseSchema.parse(
+        fixtures.adminUnclassifiedQuizzesResponse,
+      ),
+    ).toEqual(fixtures.adminUnclassifiedQuizzesResponse);
+    expect(
+      AdminQuizClassificationRequestSchema.parse(
+        fixtures.adminQuizClassificationRequest,
+      ),
+    ).toEqual(fixtures.adminQuizClassificationRequest);
+    expect(
+      AdminQuizClassificationResponseSchema.parse(
+        fixtures.adminQuizClassificationResponse,
+      ),
+    ).toEqual(fixtures.adminQuizClassificationResponse);
   });
 });

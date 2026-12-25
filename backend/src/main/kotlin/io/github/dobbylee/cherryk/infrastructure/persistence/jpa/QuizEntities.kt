@@ -4,12 +4,15 @@ import io.github.dobbylee.cherryk.domain.grammar.DetailTag
 import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
+import io.github.dobbylee.cherryk.domain.grammar.categoryOf
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizClassification
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizSource
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
+import io.github.dobbylee.cherryk.domain.quiz.fillDetailTag
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
@@ -194,8 +197,7 @@ class QuizEntity(
     ) {
         require(status == QuizStatus.DRAFT) { "Only draft quizzes are editable." }
 
-        classify(content)
-        tag = content.tag
+        classify(content.classification)
         difficulty = content.difficulty
         questionEn = content.questionEn
         sentenceKo = content.sentenceKo
@@ -242,12 +244,32 @@ class QuizEntity(
         updatedAt = now
     }
 
-    /** Call before changing [tag]: a category without a detail tag belongs to that tag. */
-    private fun classify(content: QuizContent) {
-        val currentCategory = categoryCode.takeIf { content.tag == tag }
-        categoryCode = content.detailTag?.category ?: currentCategory
-        detailTag = content.detailTag
-        errorPattern = content.errorPattern
+    /** Metadata only: the tag, content, fingerprint, and [updatedAt] stay as approved. */
+    fun fillDetailTag(
+        detailTag: DetailTag,
+        errorPattern: ErrorPattern?,
+    ) {
+        require(status == QuizStatus.APPROVED) { "Only approved quizzes can be classified." }
+        val filled =
+            QuizClassification(tag, this.detailTag, this.errorPattern)
+                .fillDetailTag(quizType, categoryCode, detailTag, errorPattern)
+        categoryCode = detailTag.category
+        this.detailTag = filled.detailTag
+        this.errorPattern = filled.errorPattern
+    }
+
+    /**
+     * An unchanged classification keeps a NULL category, because that marks a row the
+     * reconcile script still has to map.
+     */
+    private fun classify(classification: QuizClassification) {
+        if (classification == QuizClassification(tag, detailTag, errorPattern)) {
+            return
+        }
+        tag = classification.tag
+        detailTag = classification.detailTag
+        errorPattern = classification.errorPattern
+        categoryCode = categoryOf(classification.detailTag, classification.tag)
     }
 
     private fun replaceChoices(choices: List<QuizChoiceContent>) {
@@ -280,6 +302,7 @@ class QuizEntity(
             supersedesQuizId: Long? = null,
             source: QuizSource = QuizSource.AI_DRAFT,
             now: Instant = Instant.now(),
+            category: LearningCategory? = categoryOf(content.detailTag, content.tag),
         ): QuizEntity =
             QuizEntity(
                 tag = content.tag,
@@ -295,7 +318,9 @@ class QuizEntity(
                 createdAt = now,
                 updatedAt = now,
             ).apply {
-                classify(content)
+                categoryCode = category
+                detailTag = content.detailTag
+                errorPattern = content.errorPattern
                 content.choices.sortedBy(QuizChoiceContent::sortOrder).forEach { choice ->
                     addChoice(
                         text = choice.text,

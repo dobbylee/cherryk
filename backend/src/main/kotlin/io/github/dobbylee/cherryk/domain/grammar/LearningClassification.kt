@@ -11,6 +11,10 @@ fun legacyTag(
         detailTag.baseLegacyTag
     }
 
+/** The four patterns do not describe spacing, word order, or naturalness. */
+fun DetailTag.hasErrorPattern(): Boolean =
+    this != DetailTag.SPACING && this != DetailTag.WORD_ORDER && this != DetailTag.NATURALNESS
+
 /** Always resolves, so rows without a stored classification still have a category. */
 fun categoryOf(
     detailTag: DetailTag?,

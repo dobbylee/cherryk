@@ -57,6 +57,9 @@ data class QuizContent(
         }
     }
 
+    val classification: QuizClassification
+        get() = QuizClassification(tag, detailTag, errorPattern)
+
     fun fingerprint(): String =
         QuizContentFingerprint.create(
             QuizFingerprintInput(

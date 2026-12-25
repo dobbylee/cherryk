@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EntityIdSchema, UserLevelSchema } from "./common";
+import { DetailTagSchema, ErrorPatternSchema } from "./detail-tags";
 import { GrammarTagSchema, GrammarTags } from "./grammar-tags";
 import { LearningCategorySchema } from "./learning-categories";
 
@@ -19,17 +20,37 @@ export const QuizRejectionReasonSchema = z.enum(QuizRejectionReasons);
 export const QuizDraftInputSchema = z
   .object({
     quizType: QuizTypeSchema,
-    tag: GrammarTagSchema,
+    tag: GrammarTagSchema.optional(),
+    detailTag: DetailTagSchema.optional(),
+    errorPattern: ErrorPatternSchema.optional(),
     difficulty: UserLevelSchema,
     count: z.number().int().min(1).max(20),
     instruction: z.string().trim().max(1000).optional(),
   })
   .superRefine((value, ctx) => {
-    if (value.quizType === "vocabulary" && value.tag !== "word_choice") {
+    if (!value.tag && !value.detailTag) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["detailTag"],
+        message: "Quiz drafts need a tag or a detail tag.",
+      });
+    }
+    if (value.errorPattern && !value.detailTag) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["errorPattern"],
+        message: "An error pattern needs a detail tag.",
+      });
+    }
+    if (
+      value.quizType === "vocabulary" &&
+      ((value.tag && value.tag !== "word_choice") ||
+        (value.detailTag && value.detailTag !== "word_meaning"))
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["tag"],
-        message: "Vocabulary quizzes must use the word_choice tag.",
+        message: "Vocabulary quizzes must test word meaning.",
       });
     }
   });
@@ -171,8 +192,11 @@ export const AdminQuizTagCountsResponseSchema = z
     }
   });
 
+// The detail tag and error pattern are absent when the server does not know them.
 export const AdminQuizDraftSchema = QuizDraftQuestionSchema.extend({
   id: EntityIdSchema,
+  detailTag: DetailTagSchema.optional(),
+  errorPattern: ErrorPatternSchema.optional(),
 });
 
 export const AdminQuizDraftGenerationResponseSchema = z
@@ -222,6 +246,8 @@ export const AdminQuizUpdateRequestSchema = z
     choices: z.array(AdminQuizChoiceUpdateSchema).length(4).optional(),
     answerExplanationEn: z.string().trim().min(1).optional(),
     status: QuizStatusSchema.optional(),
+    detailTag: DetailTagSchema.optional(),
+    errorPattern: ErrorPatternSchema.optional(),
   })
   .superRefine((value, ctx) => {
     if (Object.keys(value).length === 0) {
@@ -267,6 +293,31 @@ export const AdminQuizDeleteResponseSchema = z.object({
   deletedQuizId: EntityIdSchema,
 });
 
+export const AdminUnclassifiedQuizSchema = QuizDraftQuestionSchema.extend({
+  id: EntityIdSchema,
+  category: LearningCategorySchema,
+  errorPattern: ErrorPatternSchema.optional(),
+});
+
+export const AdminUnclassifiedQuizzesResponseSchema = z.object({
+  quizzes: z.array(AdminUnclassifiedQuizSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+export const AdminQuizClassificationRequestSchema = z.object({
+  detailTag: DetailTagSchema,
+  errorPattern: ErrorPatternSchema.optional(),
+});
+
+export const AdminQuizClassificationResponseSchema = z.object({
+  quiz: z.object({
+    id: EntityIdSchema,
+    category: LearningCategorySchema,
+    detailTag: DetailTagSchema,
+    errorPattern: ErrorPatternSchema.optional(),
+  }),
+});
+
 export type QuizStatus = z.infer<typeof QuizStatusSchema>;
 export type QuizType = z.infer<typeof QuizTypeSchema>;
 export type QuizRejectionReason = z.infer<typeof QuizRejectionReasonSchema>;
@@ -298,4 +349,11 @@ export type AdminQuizUpdateResponse = z.infer<
 >;
 export type AdminQuizDeleteResponse = z.infer<
   typeof AdminQuizDeleteResponseSchema
+>;
+export type AdminUnclassifiedQuiz = z.infer<typeof AdminUnclassifiedQuizSchema>;
+export type AdminUnclassifiedQuizzesResponse = z.infer<
+  typeof AdminUnclassifiedQuizzesResponseSchema
+>;
+export type AdminQuizClassificationRequest = z.infer<
+  typeof AdminQuizClassificationRequestSchema
 >;

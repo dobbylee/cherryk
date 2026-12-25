@@ -1,10 +1,14 @@
 package io.github.dobbylee.cherryk.infrastructure.persistence.jpa
 
+import io.github.dobbylee.cherryk.application.quiz.QuizClassificationResult
 import io.github.dobbylee.cherryk.application.quiz.QuizCommandFailure
 import io.github.dobbylee.cherryk.application.quiz.QuizCommandResult
 import io.github.dobbylee.cherryk.application.quiz.QuizCommandStore
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftUpdate
 import io.github.dobbylee.cherryk.application.quiz.QuizDuplicateException
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
+import io.github.dobbylee.cherryk.domain.quiz.InvalidQuizClassificationException
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
@@ -101,6 +105,8 @@ class JpaQuizCommandStore(
                         supersedesQuizId = approvedQuiz.id,
                         source = approvedQuiz.source,
                         now = now,
+                        // A row that still needs the reconcile script passes that mark on.
+                        category = approvedQuiz.categoryCode,
                     ),
                 )
             success(revision)
@@ -120,7 +126,12 @@ class JpaQuizCommandStore(
             }
 
             val currentContent = quiz.content()
-            val updatedContent = update.applyTo(currentContent)
+            val updatedContent =
+                try {
+                    update.applyTo(currentContent)
+                } catch (exception: InvalidQuizClassificationException) {
+                    return@translateDuplicate failure(QuizCommandFailure.INVALID_CLASSIFICATION)
+                }
             val learningTargetChanged =
                 learningTargetIdentity(currentContent) != learningTargetIdentity(updatedContent)
             val restoresSupersededTarget =
@@ -199,6 +210,34 @@ class JpaQuizCommandStore(
 
         quiz.reject(reason = reason, now = now)
         return success(quizRepository.saveAndFlush(quiz))
+    }
+
+    override fun fillClassification(
+        quizId: Long,
+        detailTag: DetailTag,
+        errorPattern: ErrorPattern?,
+    ): QuizClassificationResult {
+        val quiz =
+            quizRepository.findByIdForUpdate(quizId)
+                ?: return QuizClassificationResult.Failure(QuizCommandFailure.NOT_FOUND)
+        if (quiz.status != QuizStatus.APPROVED) {
+            return QuizClassificationResult.Failure(QuizCommandFailure.NOT_APPROVED)
+        }
+        if (quiz.detailTag != null) {
+            return QuizClassificationResult.Failure(QuizCommandFailure.CLASSIFICATION_ALREADY_SET)
+        }
+        try {
+            quiz.fillDetailTag(detailTag, errorPattern)
+        } catch (exception: InvalidQuizClassificationException) {
+            return QuizClassificationResult.Failure(QuizCommandFailure.INVALID_CLASSIFICATION)
+        }
+        val saved = quizRepository.saveAndFlush(quiz)
+        return QuizClassificationResult.Success(
+            quizId = saved.id,
+            category = detailTag.category,
+            detailTag = detailTag,
+            errorPattern = saved.errorPattern,
+        )
     }
 
     private fun success(quiz: QuizEntity) =

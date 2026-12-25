@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  classifyAdminQuiz,
   deleteAdminQuizDraft,
   generateAdminQuizDrafts,
   getAdminQuizTagCounts,
+  getUnclassifiedAdminQuizzes,
   updateAdminQuiz,
 } from "./adminQuizzes";
 
@@ -104,6 +106,44 @@ describe("admin quiz API helpers", () => {
         status: "approved",
       },
     });
+  });
+
+  it("reads unclassified quizzes page by page", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ quizzes: [], nextCursor: "MTox" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getUnclassifiedAdminQuizzes()).resolves.toEqual({
+      quizzes: [],
+      nextCursor: "MTox",
+    });
+    await getUnclassifiedAdminQuizzes("MTox");
+    expect(fetchMock.mock.calls.map(([input]: unknown[]) => input)).toEqual([
+      "/api/v1/admin/quizzes/unclassified",
+      "/api/v1/admin/quizzes/unclassified?cursor=MTox",
+    ]);
+  });
+
+  it("fills the classification of an approved quiz", async () => {
+    const quiz = {
+      id: "111",
+      category: "verb_endings",
+      detailTag: "ending_tense",
+    };
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        expect(input).toBe("/api/v1/admin/quizzes/111/classification");
+        expect(init?.method).toBe("PATCH");
+        expect(init?.body).toBe(JSON.stringify({ detailTag: "ending_tense" }));
+        return Response.json({ quiz });
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      classifyAdminQuiz("111", { detailTag: "ending_tense" }),
+    ).resolves.toEqual({ quiz });
   });
 
   it("deletes a rejected draft with the current account session", async () => {

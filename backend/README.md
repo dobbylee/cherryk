@@ -52,8 +52,8 @@ category, and an uncertain detail tag or pattern stays `NULL`. The existing `tag
 fingerprints, learning targets, approved content, and `updated_at` do not change.
 A stored tag outside the 11 known ones aborts and rolls back the whole migration.
 
-New corrections store the category, the detail tag, and, where one applies, the error
-pattern. New drafts leave the three columns `NULL`, as does the previous image for
+New corrections and new drafts store the category, plus the detail tag and error
+pattern when they are known. The previous image leaves the three columns `NULL` for
 every row. That state is safe: an API that returns a category derives a missing one
 from `tag` with `categoryOf()`. The columns are not filled with the category alone
 because `category_code IS NULL` is how the reconcile script finds rows that still need
@@ -125,10 +125,16 @@ changed its tag. Running it again changes nothing.
 
 It never changes a classification that an approved quiz already has. A quiz whose
 tag was changed and approved during the rollback therefore stays mismatched, and the
-script lists its internal id, status, and codes under `mismatched_quiz_id`. To fix an
-approved one, create a revision and run the script again before approving it. A
-revision copies the old classification, and the script maps it again only while it is
-a draft. From a checkout on an operator machine:
+script lists its internal id, status, and codes under `mismatched_quiz_id`. No API or
+screen can change it on the approved quiz: `PATCH
+/api/v1/admin/quizzes/{id}/classification` and the "Unclassified" list on the quiz
+review screen only fill a missing detail tag that fits the stored tag and category. To
+fix an approved one, create a revision, which copies the old classification. No API or
+screen creates one yet. While the revision is a draft, send the right `detailTag` to
+`PATCH /api/v1/admin/quizzes/{id}`, or run the script again to map it from its tag.
+Approve it afterwards. Run the script before filling the "Unclassified" list, because it
+can recognize a missing particle that the list cannot. From a checkout on an operator
+machine:
 
 ```bash
 ssh <host> 'sudo docker exec -i <postgres container> psql -U <user> -d <database> -v ON_ERROR_STOP=1' \

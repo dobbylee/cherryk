@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAdminQuizUpdateRequest,
+  toEditableAdminQuizDraft,
+  withSavedClassification,
   type EditableAdminQuizDraft,
 } from "./adminQuizReview";
 
@@ -25,6 +27,61 @@ describe("buildAdminQuizUpdateRequest", () => {
     expect(buildAdminQuizUpdateRequest(editableDraft)).not.toHaveProperty(
       "status",
     );
+  });
+
+  it("sends the tag only while the detail tag is unknown", () => {
+    expect(buildAdminQuizUpdateRequest(editableDraft)).toMatchObject({
+      tag: "particle_object",
+    });
+    expect(
+      buildAdminQuizUpdateRequest({
+        ...editableDraft,
+        errorPattern: "omission",
+      }),
+    ).not.toHaveProperty("errorPattern");
+
+    const update = buildAdminQuizUpdateRequest({
+      ...editableDraft,
+      detailTag: "particle_topic",
+      errorPattern: "omission",
+    });
+    expect(update).toMatchObject({
+      detailTag: "particle_topic",
+      errorPattern: "omission",
+    });
+    expect(update).not.toHaveProperty("tag");
+  });
+
+  it("omits a pattern that the detail tag cannot have", () => {
+    const draft: EditableAdminQuizDraft = {
+      ...editableDraft,
+      detailTag: "spacing",
+      errorPattern: "omission",
+    };
+    const update = buildAdminQuizUpdateRequest(draft);
+    expect(update).not.toHaveProperty("errorPattern");
+    expect(withSavedClassification(draft, update!)).toMatchObject({
+      detailTag: "spacing",
+      savedDetailTag: "spacing",
+      errorPattern: undefined,
+      savedErrorPattern: undefined,
+    });
+  });
+
+  it("does not send editor bookkeeping", () => {
+    const draft = toEditableAdminQuizDraft({
+      ...editableDraft,
+      detailTag: "particle_object",
+    });
+    expect(draft.savedDetailTag).toBe("particle_object");
+    expect(Object.keys(buildAdminQuizUpdateRequest(draft)!).sort()).toEqual([
+      "answerExplanationEn",
+      "choices",
+      "detailTag",
+      "difficulty",
+      "questionEn",
+      "sentenceKo",
+    ]);
   });
 
   it("trims quiz fields before update", () => {

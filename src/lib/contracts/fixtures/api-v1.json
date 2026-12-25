@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "apiError": {
     "error": {
       "code": "validation_failed",
@@ -115,9 +115,56 @@
           { "text": "을", "isCorrect": false },
           { "text": "는", "isCorrect": false }
         ],
-        "answerExplanationEn": "Use 에서 for the place where an action happens."
+        "answerExplanationEn": "Use 에서 for the place where an action happens.",
+        "detailTag": "particle_location",
+        "errorPattern": "substitution"
       }
     ]
+  },
+  "adminQuizDetailDraftRequest": {
+    "quizType": "grammar",
+    "detailTag": "word_collocation",
+    "errorPattern": "omission",
+    "difficulty": "beginner",
+    "count": 1
+  },
+  "adminQuizDetailUpdateRequest": {
+    "detailTag": "ending_connective",
+    "errorPattern": "substitution"
+  },
+  "adminUnclassifiedQuizzesResponse": {
+    "quizzes": [
+      {
+        "id": "3002",
+        "quizType": "grammar",
+        "tag": "missing_word",
+        "category": "word_choice",
+        "errorPattern": "omission",
+        "difficulty": "beginner",
+        "questionEn": "Choose the missing word.",
+        "sentenceKo": "저는 아침에 커피를 ( ).",
+        "choices": [
+          { "text": "마셔요", "isCorrect": true },
+          { "text": "입어요", "isCorrect": false },
+          { "text": "읽어요", "isCorrect": false },
+          { "text": "자요", "isCorrect": false }
+        ],
+        "answerExplanationEn": "커피 goes with 마시다."
+      }
+    ],
+    "nextCursor": null
+  },
+  "adminQuizClassificationRequest": {
+    "detailTag": "speech_level",
+    "errorPattern": "substitution"
+  },
+  "adminQuizClassificationResponse": {
+    "quiz": {
+      "id": "3003",
+      "category": "politeness_style",
+      "detailTag": "speech_level",
+      "errorPattern": "substitution"
+    }
   },
   "adminQuizUpdateRequest": {
     "status": "approved"

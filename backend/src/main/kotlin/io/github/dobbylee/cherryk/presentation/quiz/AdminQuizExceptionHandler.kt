@@ -39,11 +39,14 @@ class AdminQuizExceptionHandler {
     ): ResponseEntity<ApiErrorResponse> {
         val status =
             when (exception.code) {
+                "invalid_request" -> HttpStatus.BAD_REQUEST
                 "invalid_ai_output" -> HttpStatus.BAD_GATEWAY
                 "quiz_not_found" -> HttpStatus.NOT_FOUND
                 "quiz_not_editable",
                 "quiz_duplicate",
                 "quiz_revision_invalid",
+                "quiz_not_approved",
+                "classification_already_set",
                 -> HttpStatus.CONFLICT
                 else -> HttpStatus.INTERNAL_SERVER_ERROR
             }

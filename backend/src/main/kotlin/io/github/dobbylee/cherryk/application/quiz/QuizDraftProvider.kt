@@ -1,5 +1,7 @@
 package io.github.dobbylee.cherryk.application.quiz
 
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
@@ -16,6 +18,8 @@ data class QuizDraftProviderInput(
     val quizType: QuizType = QuizType.GRAMMAR,
     val vocabularyTargets: List<String> = emptyList(),
     val avoidLearningTargets: List<String> = emptyList(),
+    val detailTag: DetailTag? = null,
+    val errorPattern: ErrorPattern? = null,
 ) {
     init {
         require(quizType != QuizType.VOCABULARY || tag == GrammarTag.WORD_CHOICE) {

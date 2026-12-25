@@ -1,7 +1,10 @@
 package io.github.dobbylee.cherryk.application.quiz
 
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizClassification
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
@@ -9,7 +12,7 @@ import io.github.dobbylee.cherryk.domain.user.UserLevel
 
 data class AdminQuizDraftRequest(
     val quizType: QuizType,
-    val tag: GrammarTag,
+    val classification: QuizClassification,
     val difficulty: UserLevel,
     val count: Int,
     val instruction: String?,
@@ -41,6 +44,8 @@ data class AdminQuizUpdate(
     val choices: List<QuizChoiceContent>? = null,
     val answerExplanationEn: String? = null,
     val status: QuizStatus? = null,
+    val detailTag: DetailTag? = null,
+    val errorPattern: ErrorPattern? = null,
 ) {
     fun contentUpdate(): QuizDraftUpdate? =
         if (
@@ -49,7 +54,9 @@ data class AdminQuizUpdate(
             questionEn == null &&
             sentenceKo == null &&
             choices == null &&
-            answerExplanationEn == null
+            answerExplanationEn == null &&
+            detailTag == null &&
+            errorPattern == null
         ) {
             null
         } else {
@@ -60,6 +67,8 @@ data class AdminQuizUpdate(
                 sentenceKo = sentenceKo,
                 choices = choices,
                 answerExplanationEn = answerExplanationEn,
+                detailTag = detailTag,
+                errorPattern = errorPattern,
             )
         }
 }

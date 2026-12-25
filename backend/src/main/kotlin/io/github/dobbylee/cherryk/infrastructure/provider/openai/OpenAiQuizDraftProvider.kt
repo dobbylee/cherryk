@@ -3,7 +3,6 @@ package io.github.dobbylee.cherryk.infrastructure.provider.openai
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProvider
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderException
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderInput
-import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.micrometer.core.instrument.MeterRegistry
@@ -45,6 +44,8 @@ class OpenAiQuizDraftProvider internal constructor(
                             instruction = input.instruction,
                             vocabularyTargets = input.vocabularyTargets,
                             avoidLearningTargets = input.avoidLearningTargets,
+                            detailTag = input.detailTag?.databaseValue,
+                            errorPattern = input.errorPattern?.databaseValue,
                         ),
                     ),
                 "store" to false,
@@ -102,6 +103,8 @@ private data class OpenAiQuizDraftInput(
     val instruction: String?,
     val vocabularyTargets: List<String>,
     val avoidLearningTargets: List<String>,
+    val detailTag: String?,
+    val errorPattern: String?,
 )
 
 private object OpenAiQuizDraftSchema {
@@ -229,26 +232,9 @@ private val QUIZ_DRAFT_INSTRUCTIONS =
     ).joinToString("\n")
 
 private fun quizDraftInstructions(input: QuizDraftProviderInput): String =
-    listOfNotNull(
-        QUIZ_DRAFT_INSTRUCTIONS,
-        if (input.quizType == QuizType.GRAMMAR) {
-            grammarTagDraftInstruction(input.tag)
-        } else {
-            null
-        },
-    ).joinToString("\n")
-
-private fun grammarTagDraftInstruction(tag: GrammarTag): String? =
-    when (tag) {
-        GrammarTag.HONORIFIC ->
-            "For honorific quizzes, use a distinct correctAnswer for every question in this response. " +
-                "Vary the learning target across honorific particles, complete predicates, and honorific vocabulary; " +
-                "a different sentence with the same correctAnswer is not a different target."
-        GrammarTag.SPACING ->
-            "For spacing quizzes, sentenceKo must be intentionally incorrectly spaced. correctAnswer and every " +
-                "distractor must contain exactly the same non-whitespace characters as sentenceKo and may differ " +
-                "only in whitespace; correctAnswer must not equal sentenceKo."
-        else -> null
-    }
+    when (input.quizType) {
+        QuizType.GRAMMAR -> listOf(QUIZ_DRAFT_INSTRUCTIONS) + grammarDraftInstructions(input)
+        QuizType.VOCABULARY -> listOf(QUIZ_DRAFT_INSTRUCTIONS)
+    }.joinToString("\n")
 
 private val TRANSIENT_HTTP_STATUSES = setOf(408, 409, 429)

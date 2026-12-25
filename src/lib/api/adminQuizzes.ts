@@ -1,13 +1,16 @@
 import type {
+  AdminQuizClassificationRequest,
   AdminQuizUpdateRequest,
   QuizDraftInput,
   QuizRejectionReason,
 } from "@/lib/contracts/quiz";
 import {
+  AdminQuizClassificationResponseSchema,
   AdminQuizDeleteResponseSchema,
   AdminQuizDraftGenerationResponseSchema,
   AdminQuizTagCountsResponseSchema,
   AdminQuizUpdateResponseSchema,
+  AdminUnclassifiedQuizzesResponseSchema,
 } from "@/lib/contracts/quiz";
 import { fetchJson } from "./client";
 
@@ -50,6 +53,28 @@ export function deleteAdminQuizDraft(
     AdminQuizDeleteResponseSchema,
     {
       method: "DELETE",
+    },
+  );
+}
+
+export function getUnclassifiedAdminQuizzes(cursor?: string) {
+  const query = cursor ? `?${new URLSearchParams({ cursor }).toString()}` : "";
+  return fetchJson(
+    `/api/v1/admin/quizzes/unclassified${query}`,
+    AdminUnclassifiedQuizzesResponseSchema,
+  );
+}
+
+export function classifyAdminQuiz(
+  quizId: string,
+  input: AdminQuizClassificationRequest,
+) {
+  return fetchJson(
+    `/api/v1/admin/quizzes/${quizId}/classification`,
+    AdminQuizClassificationResponseSchema,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
     },
   );
 }

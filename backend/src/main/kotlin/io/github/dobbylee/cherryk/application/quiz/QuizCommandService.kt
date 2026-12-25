@@ -1,10 +1,14 @@
 package io.github.dobbylee.cherryk.application.quiz
 
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
+import io.github.dobbylee.cherryk.domain.quiz.edit
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -17,6 +21,8 @@ data class QuizDraftUpdate(
     val sentenceKo: String? = null,
     val choices: List<QuizChoiceContent>? = null,
     val answerExplanationEn: String? = null,
+    val detailTag: DetailTag? = null,
+    val errorPattern: ErrorPattern? = null,
 ) {
     init {
         require(
@@ -25,24 +31,27 @@ data class QuizDraftUpdate(
                 questionEn != null ||
                 sentenceKo != null ||
                 choices != null ||
-                answerExplanationEn != null,
+                answerExplanationEn != null ||
+                detailTag != null ||
+                errorPattern != null,
         ) {
             "Quiz draft update must include at least one change."
         }
     }
 
     fun applyTo(content: QuizContent): QuizContent {
-        val keepsClassification = tag == null || tag == content.tag
+        val classification =
+            content.classification.edit(content.quizType, tag, detailTag, errorPattern)
         return QuizContent(
-            tag = tag ?: content.tag,
+            tag = classification.tag,
             difficulty = difficulty ?: content.difficulty,
             questionEn = questionEn ?: content.questionEn,
             sentenceKo = sentenceKo ?: content.sentenceKo,
             choices = choices ?: content.choices,
             answerExplanationEn = answerExplanationEn ?: content.answerExplanationEn,
             quizType = content.quizType,
-            detailTag = content.detailTag.takeIf { keepsClassification },
-            errorPattern = content.errorPattern.takeIf { keepsClassification },
+            detailTag = classification.detailTag,
+            errorPattern = classification.errorPattern,
         )
     }
 }
@@ -51,6 +60,9 @@ enum class QuizCommandFailure {
     NOT_FOUND,
     NOT_EDITABLE,
     INVALID_REVISION_TARGET,
+    INVALID_CLASSIFICATION,
+    NOT_APPROVED,
+    CLASSIFICATION_ALREADY_SET,
 }
 
 sealed interface QuizCommandResult {
@@ -62,6 +74,19 @@ sealed interface QuizCommandResult {
     data class Failure(
         val reason: QuizCommandFailure,
     ) : QuizCommandResult
+}
+
+sealed interface QuizClassificationResult {
+    data class Success(
+        val quizId: Long,
+        val category: LearningCategory,
+        val detailTag: DetailTag,
+        val errorPattern: ErrorPattern?,
+    ) : QuizClassificationResult
+
+    data class Failure(
+        val reason: QuizCommandFailure,
+    ) : QuizClassificationResult
 }
 
 interface QuizCommandStore {
@@ -102,6 +127,12 @@ interface QuizCommandStore {
         reason: QuizRejectionReason?,
         now: Instant,
     ): QuizCommandResult
+
+    fun fillClassification(
+        quizId: Long,
+        detailTag: DetailTag,
+        errorPattern: ErrorPattern?,
+    ): QuizClassificationResult
 }
 
 class QuizDuplicateException :
@@ -192,4 +223,12 @@ class QuizCommandService(
         reason: QuizRejectionReason?,
         now: Instant,
     ): QuizCommandResult = store.rejectDraft(quizId, reason, now)
+
+    /** Fills the missing detail tag of an approved quiz without changing its content. */
+    @Transactional
+    fun fillClassification(
+        quizId: Long,
+        detailTag: DetailTag,
+        errorPattern: ErrorPattern?,
+    ): QuizClassificationResult = store.fillClassification(quizId, detailTag, errorPattern)
 }

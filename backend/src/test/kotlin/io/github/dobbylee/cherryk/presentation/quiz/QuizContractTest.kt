@@ -1,6 +1,14 @@
 package io.github.dobbylee.cherryk.presentation.quiz
 
+import io.github.dobbylee.cherryk.application.quiz.QuizClassificationResult
+import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuiz
+import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuizPage
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
+import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
+import io.github.dobbylee.cherryk.domain.quiz.QuizClassification
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
@@ -9,6 +17,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.core.io.ClassPathResource
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -98,7 +107,8 @@ class QuizContractTest {
         assertEquals(
             AdminQuizDraftCreateRequest(
                 quizType = QuizType.GRAMMAR,
-                tag = GrammarTag.PARTICLE_LOCATION,
+                classification =
+                    QuizClassification(GrammarTag.PARTICLE_LOCATION, DetailTag.PARTICLE_LOCATION, null),
                 difficulty = UserLevel.BEGINNER,
                 count = 1,
                 instruction = "Use a daily routine.",
@@ -130,6 +140,8 @@ class QuizContractTest {
                                     ),
                                 answerExplanationEn =
                                     "Use 에서 for the place where an action happens.",
+                                detailTag = "particle_location",
+                                errorPattern = "substitution",
                             ),
                         ),
                 ),
@@ -152,6 +164,72 @@ class QuizContractTest {
             ),
             AdminQuizUpdateRequest.fromJson(fixtures.get("adminQuizUpdateRequest")),
         )
+    }
+
+    @Test
+    fun `admin detail tag requests accept the shared TypeScript contract fixtures`() {
+        assertEquals(
+            QuizClassification(GrammarTag.MISSING_WORD, DetailTag.WORD_COLLOCATION, ErrorPattern.OMISSION),
+            AdminQuizDraftCreateRequest.fromJson(fixtures.get("adminQuizDetailDraftRequest"))?.classification,
+        )
+        val update = AdminQuizUpdateRequest.fromJson(fixtures.get("adminQuizDetailUpdateRequest"))
+        assertEquals(DetailTag.ENDING_CONNECTIVE, update?.detailTag)
+        assertEquals(ErrorPattern.SUBSTITUTION, update?.errorPattern)
+        assertNull(update?.tag)
+        assertEquals(
+            AdminQuizClassificationRequest(DetailTag.SPEECH_LEVEL, ErrorPattern.SUBSTITUTION),
+            AdminQuizClassificationRequest.fromJson(fixtures.get("adminQuizClassificationRequest")),
+        )
+    }
+
+    @Test
+    fun `admin classification responses match the shared TypeScript contract fixtures`() {
+        val unclassified: JsonNode =
+            objectMapper.valueToTree(
+                AdminUnclassifiedQuizzesResponse.from(
+                    UnclassifiedQuizPage(
+                        quizzes =
+                            listOf(
+                                UnclassifiedQuiz(
+                                    id = 3002,
+                                    quizType = QuizType.GRAMMAR,
+                                    tag = GrammarTag.MISSING_WORD,
+                                    category = LearningCategory.WORD_CHOICE,
+                                    errorPattern = ErrorPattern.OMISSION,
+                                    difficulty = UserLevel.BEGINNER,
+                                    questionEn = "Choose the missing word.",
+                                    sentenceKo = "저는 아침에 커피를 ( ).",
+                                    choices =
+                                        listOf(
+                                            QuizChoiceContent("마셔요", true, 0),
+                                            QuizChoiceContent("입어요", false, 1),
+                                            QuizChoiceContent("읽어요", false, 2),
+                                            QuizChoiceContent("자요", false, 3),
+                                        ),
+                                    answerExplanationEn = "커피 goes with 마시다.",
+                                    createdAt = Instant.EPOCH,
+                                ),
+                            ),
+                        nextCursor = null,
+                    ),
+                ),
+            )
+        assertEquals(fixtures.get("adminUnclassifiedQuizzesResponse"), unclassified)
+
+        val classified: JsonNode =
+            objectMapper.valueToTree(
+                AdminQuizClassificationResponse(
+                    AdminQuizClassificationResultResponse.from(
+                        QuizClassificationResult.Success(
+                            quizId = 3003,
+                            category = LearningCategory.POLITENESS_STYLE,
+                            detailTag = DetailTag.SPEECH_LEVEL,
+                            errorPattern = ErrorPattern.SUBSTITUTION,
+                        ),
+                    ),
+                ),
+            )
+        assertEquals(fixtures.get("adminQuizClassificationResponse"), classified)
     }
 
     @Test

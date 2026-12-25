@@ -2,6 +2,7 @@ package io.github.dobbylee.cherryk.infrastructure.provider.openai
 
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderException
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderInput
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
@@ -44,7 +45,7 @@ internal class OpenAiQuizDraftResponseMapper(
 
                     val questionEn =
                         when (input.quizType) {
-                            QuizType.GRAMMAR -> questionInstruction(input.tag)
+                            QuizType.GRAMMAR -> questionInstruction(input.tag, input.detailTag)
                             QuizType.VOCABULARY ->
                                 normalizeVocabularyDefinition(requireNotNull(question.questionEn))
                         }
@@ -54,6 +55,7 @@ internal class OpenAiQuizDraftResponseMapper(
                                 normalizeGrammarSentence(
                                     value = requireNotNull(question.sentenceKo),
                                     tag = input.tag,
+                                    detailTag = input.detailTag,
                                 )
                             QuizType.VOCABULARY -> {
                                 require((listOf(correctAnswer) + distractors).all(::isKoreanVocabularyChoice))
@@ -149,6 +151,7 @@ private fun normalizeVocabularyDefinition(value: String): String {
 private fun normalizeGrammarSentence(
     value: String,
     tag: GrammarTag,
+    detailTag: DetailTag?,
 ): String {
     val trimmed = value.trim()
     val withoutPrefix =
@@ -156,7 +159,7 @@ private fun normalizeGrammarSentence(
             trimmed
         } else {
             val prefix = KOREAN_DIRECTIVE_PREFIX.find(trimmed)
-            if (prefix != null && isInstructionForTag(prefix.value, tag)) {
+            if (prefix != null && isInstructionForTag(prefix.value, tag, detailTag)) {
                 trimmed.removeRange(prefix.range).trimStart()
             } else {
                 trimmed
@@ -169,6 +172,7 @@ private fun normalizeGrammarSentence(
 private fun isInstructionForTag(
     prefix: String,
     tag: GrammarTag,
+    detailTag: DetailTag?,
 ): Boolean {
     if (GENERIC_NEXT_CHOICE.containsMatchIn(prefix)) {
         return true
@@ -188,7 +192,17 @@ private fun isInstructionForTag(
             GrammarTag.SENTENCE_ORDER -> listOf("단어", "문장", "순서", "어순")
             GrammarTag.MISSING_WORD -> listOf("빈칸", "단어", "누락")
             GrammarTag.UNNATURAL -> emptyList()
-        }
+        } +
+            when (detailTag) {
+                DetailTag.ENDING_TENSE -> listOf("시제", "어미")
+                DetailTag.ENDING_CONNECTIVE,
+                DetailTag.ENDING_FINAL,
+                DetailTag.ENDING_ADNOMINAL,
+                -> listOf("어미")
+                DetailTag.SPELLING -> listOf("맞춤법", "표기")
+                DetailTag.SPEECH_LEVEL -> listOf("말투", "문체")
+                else -> emptyList()
+            }
     return instructionTerms.any { term -> containsBoundedKoreanTerm(prefix, term) }
 }
 
@@ -199,6 +213,22 @@ private fun containsBoundedKoreanTerm(
     Regex(
         """(?:^|\s)${Regex.escape(term)}(?:으로|에서|에게|부터|까지|을|를|이|가|은|는|의|로|에|와|과)?(?=\s|[,，:：.]|$)""",
     ).containsMatchIn(value)
+
+private fun questionInstruction(
+    tag: GrammarTag,
+    detailTag: DetailTag?,
+): String =
+    when (detailTag) {
+        DetailTag.ENDING_TENSE,
+        DetailTag.ENDING_CONNECTIVE,
+        DetailTag.ENDING_FINAL,
+        DetailTag.ENDING_ADNOMINAL,
+        -> "Choose the correct verb ending."
+        DetailTag.SPELLING -> "Choose the correctly spelled answer."
+        DetailTag.SPEECH_LEVEL -> "Choose the answer in the matching speech level."
+        // The remaining detail tags fit the question of the v1 tag.
+        else -> questionInstruction(tag)
+    }
 
 private fun questionInstruction(tag: GrammarTag): String =
     when (tag) {
