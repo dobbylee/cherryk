@@ -27,8 +27,12 @@ data class AccountUpdateRequest(
     }
 }
 
-/** Exists only when the learner stated that they are 14 or older. */
+/**
+ * Exists only when the learner stated that they are 14 or older. [userId] is the account
+ * that the page shows.
+ */
 data class OnboardingRequest(
+    val userId: String,
     val level: UserLevel,
     val timeZone: String,
 ) {
@@ -38,6 +42,7 @@ data class OnboardingRequest(
                 return null
             }
             return OnboardingRequest(
+                userId = payload.textValue("userId")?.takeIf(USER_ID::matches) ?: return null,
                 level = payload.levelValue() ?: return null,
                 timeZone = payload.textValue("timeZone") ?: return null,
             )
@@ -138,3 +143,4 @@ private fun JsonNode.levelValue(): UserLevel? =
     textValue("level")?.let { value -> UserLevel.entries.firstOrNull { it.databaseValue == value } }
 
 private const val AGE_CONFIRMATION = "14_or_older"
+private val USER_ID = Regex("[1-9][0-9]*")

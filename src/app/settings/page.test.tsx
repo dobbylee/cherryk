@@ -371,6 +371,41 @@ describe("SettingsPage", () => {
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
+  it("keeps the rest of the page when a retry cannot confirm the account", async () => {
+    answers[SESSIONS] = failure(500);
+    answers[DELETION] = failure(500);
+    render(<SettingsPage />);
+    await screen.findByText(account.email);
+    await screen.findByText("We couldn’t load your devices.");
+    fireEvent.click(screen.getByRole("radio", { name: /^Intermediate/ }));
+    confirmDeletion();
+    await screen.findByRole("button", { name: "Check again" });
+
+    const loads = requestsTo(SESSIONS).length;
+    answers[ME] = failure(503);
+    answers[SESSIONS] = () => Response.json({ sessions: [currentDevice] });
+    press("Try again");
+    await waitFor(() =>
+      expect(screen.queryByText("We couldn’t load your devices.")).toBeNull(),
+    );
+    expect(
+      await screen.findByText("We couldn’t load your devices."),
+    ).toBeTruthy();
+    expect(requestsTo(SESSIONS)).toHaveLength(loads);
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /^Intermediate/ })).toHaveProperty(
+      "checked",
+      true,
+    );
+
+    answers[ME] = () => Response.json(fixtures.onboardingResponse);
+    press("Try again");
+    expect(
+      await screen.findByText("No other devices are signed in."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+  });
+
   it("shows the current account after retrying a failed load", async () => {
     answers[ACCOUNT] = failure(500);
     render(<SettingsPage />);

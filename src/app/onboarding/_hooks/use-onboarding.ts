@@ -2,8 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import type { AuthSession } from "@/app/_hooks/use-auth-session";
+import {
+  setAccountChangedNotice,
+  type AuthSession,
+} from "@/app/_hooks/use-auth-session";
 import { completeOnboarding } from "@/lib/api/account";
+import { ApiRequestError } from "@/lib/api/client";
 import type { AuthUser } from "@/lib/contracts/auth";
 import type { UserLevel } from "@/lib/contracts/common";
 import { describeSettingsError } from "@/lib/settingsError";
@@ -14,7 +18,7 @@ export type DeletionReason = "under-14" | "cancel";
 
 export function useOnboarding(
   user: AuthUser,
-  { endSessionOn401, isStillSignedInAs }: AuthSession,
+  { endSessionOn401, refresh }: AuthSession,
 ) {
   const router = useRouter();
   const [level, setLevel] = useState<UserLevel>(user.level);
@@ -48,15 +52,19 @@ export function useOnboarding(
     setIsSaving(true);
     setError(null);
     try {
-      if (!(await isStillSignedInAs(user.id, "Nothing was saved."))) {
-        setIsSaving(false);
-        return;
-      }
-      await completeOnboarding({ level, timeZone, age });
+      await completeOnboarding({ userId: user.id, level, timeZone, age });
       // Stay busy until the home page replaces this one.
       router.replace("/");
     } catch (caught) {
       setIsSaving(false);
+      if (
+        caught instanceof ApiRequestError &&
+        caught.code === "account_changed"
+      ) {
+        setAccountChangedNotice("Nothing was saved.");
+        void refresh();
+        return;
+      }
       if (
         !endSessionOn401(
           caught,

@@ -27,6 +27,10 @@ class AccountExceptionHandler {
     fun invalidRequest(exception: RuntimeException): ResponseEntity<ApiErrorResponse> =
         errorResponse(HttpStatus.BAD_REQUEST, "invalid_request", exception.message.orEmpty())
 
+    @ExceptionHandler(AccountChangedException::class)
+    fun accountChanged(exception: AccountChangedException): ResponseEntity<ApiErrorResponse> =
+        errorResponse(HttpStatus.CONFLICT, "account_changed", exception.message.orEmpty())
+
     @ExceptionHandler(AccountSessionNotFoundException::class)
     fun sessionNotFound(): ResponseEntity<ApiErrorResponse> =
         errorResponse(HttpStatus.NOT_FOUND, "session_not_found", "Device session was not found.")

@@ -97,7 +97,7 @@ export function useAuthSession() {
       setSession({
         status: resolved.status,
         message: notice
-          ? `This browser is now signed in to a different account. ${notice.message}`
+          ? `This browser is now signed in to a different account. ${notice.message}`.trim()
           : null,
         messageTone: notice?.tone ?? "error",
         user: isReady ? resolved.user : null,
@@ -157,7 +157,7 @@ export function useAuthSession() {
    * with changedResult. Throws when the account cannot be confirmed.
    */
   const isStillSignedInAs = useCallback(
-    async (userId: string, changedResult: string) => {
+    async (userId: string, changedResult = "") => {
       const { user } = await fetchCurrentUser();
       if (!user) {
         throw new ApiRequestError("Authentication required.", 401);

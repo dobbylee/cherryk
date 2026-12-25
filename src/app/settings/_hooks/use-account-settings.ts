@@ -14,7 +14,7 @@ type Notice = { text: string; tone: "error" | "neutral" | "success" };
 
 export function useAccountSettings(
   userId: string,
-  { endSessionOn401, isStillSignedInAs, refresh }: AuthSession,
+  { endSessionOn401, isStillSignedInAs }: AuthSession,
 ) {
   const [account, setAccount] = useState<AccountResponse | null>(null);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -23,17 +23,25 @@ export function useAccountSettings(
   const [notice, setNotice] = useState<Notice | null>(null);
   const loadTracker = useRef(0);
 
-  const load = useCallback(async () => {
-    const result = await runLatestRequest(loadTracker, fetchAccount);
-    if (result.status === "success") {
-      setAccount(result.value);
-    } else if (result.status === "error" && !endSessionOn401(result.error)) {
-      setHasLoadError(true);
-    }
-  }, [endSessionOn401]);
+  const load = useCallback(
+    async (isRetry: boolean) => {
+      const result = await runLatestRequest(loadTracker, async () =>
+        // The account may have changed since the page was opened.
+        isRetry && !(await isStillSignedInAs(userId)) ? null : fetchAccount(),
+      );
+      if (result.status === "success") {
+        if (result.value) {
+          setAccount(result.value);
+        }
+      } else if (result.status === "error" && !endSessionOn401(result.error)) {
+        setHasLoadError(true);
+      }
+    },
+    [endSessionOn401, isStillSignedInAs, userId],
+  );
 
   useEffect(() => {
-    void load();
+    void load(false);
     return () => invalidateLatestRequest(loadTracker);
   }, [load]);
 
@@ -80,9 +88,7 @@ export function useAccountSettings(
     notice,
     reload: () => {
       setHasLoadError(false);
-      // The account may have changed since the page was opened.
-      void refresh();
-      void load();
+      void load(true);
     },
     save,
     timeZone: changes.timeZone ?? account?.timeZone ?? null,

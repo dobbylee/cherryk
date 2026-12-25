@@ -25,6 +25,9 @@ export const AccountUpdateRequestSchema = z
   );
 
 export const OnboardingRequestSchema = z.object({
+  // The account on the page. If another one is signed in by now, the server answers
+  // 409 account_changed and saves nothing.
+  userId: EntityIdSchema,
   level: UserLevelSchema,
   timeZone: TimeZoneSchema,
   age: z.literal("14_or_older"),

@@ -47,7 +47,12 @@ class AccountController(
         return AccountResponse.from(profiles.update(userId, request.level, request.timeZone).orSignedOut())
     }
 
-    /** Open before the age confirmation. Repeating it keeps the first confirmation time. */
+    /**
+     * Open before the age confirmation. Repeating it keeps the first confirmation time.
+     *
+     * Tabs share cookies: another tab may have signed in with an account that the page does
+     * not show. The age confirmation cannot be undone, so it must not reach that account.
+     */
     @PostMapping("/onboarding", produces = [MediaType.APPLICATION_JSON_VALUE])
     fun completeOnboarding(
         @AuthenticationPrincipal principal: SignedInPrincipal?,
@@ -57,6 +62,9 @@ class AccountController(
         val request =
             OnboardingRequest.fromJson(payload)
                 ?: throw AccountInvalidRequestException("Onboarding request is invalid.")
+        if (request.userId != userId.toString()) {
+            throw AccountChangedException()
+        }
         val profile = profiles.completeOnboarding(userId, request.level, request.timeZone).orSignedOut()
         return OnboardingResponse(AccountUserResponse.from(profile))
     }
@@ -103,5 +111,7 @@ class AccountAuthenticationException : RuntimeException("Authentication required
 class AccountInvalidRequestException(
     message: String,
 ) : RuntimeException(message)
+
+class AccountChangedException : RuntimeException("You are now signed in with a different account. Nothing was saved.")
 
 class AccountSessionNotFoundException : RuntimeException("Device session was not found.")

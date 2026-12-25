@@ -11,7 +11,7 @@ import fixtures from "./fixtures/account.json";
 
 describe("account contract fixtures", () => {
   it("accepts every valid request and response unchanged", () => {
-    expect(fixtures.version).toBe(2);
+    expect(fixtures.version).toBe(3);
     expect(AccountResponseSchema.parse(fixtures.accountResponse)).toEqual(
       fixtures.accountResponse,
     );

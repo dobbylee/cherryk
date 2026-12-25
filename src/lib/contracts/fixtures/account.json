@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "accountResponse": {
     "displayName": "Cherry",
     "email": "cherry@example.com",
@@ -21,17 +21,88 @@
     { "level": "beginner", "timeZone": 9 }
   ],
   "onboardingRequest": {
+    "userId": "1",
     "level": "beginner",
     "timeZone": "Europe/Paris",
     "age": "14_or_older"
   },
   "invalidOnboardingRequests": [
-    { "level": "beginner", "timeZone": "Europe/Paris" },
-    { "level": "beginner", "timeZone": "Europe/Paris", "age": "under_14" },
-    { "level": "beginner", "timeZone": "Europe/Paris", "age": true },
-    { "level": "advanced", "timeZone": "Europe/Paris", "age": "14_or_older" },
-    { "level": "beginner", "age": "14_or_older" },
-    { "timeZone": "Europe/Paris", "age": "14_or_older" }
+    { "userId": "1", "level": "beginner", "timeZone": "Europe/Paris" },
+    {
+      "userId": "1",
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "under_14"
+    },
+    {
+      "userId": "1",
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": true
+    },
+    {
+      "userId": "1",
+      "level": "advanced",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    },
+    { "userId": "1", "level": "beginner", "age": "14_or_older" },
+    { "userId": "1", "timeZone": "Europe/Paris", "age": "14_or_older" },
+    { "level": "beginner", "timeZone": "Europe/Paris", "age": "14_or_older" },
+    {
+      "userId": "",
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    },
+    {
+      "userId": 1,
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    },
+    {
+      "userId": "0",
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    },
+    {
+      "userId": "-1",
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    },
+    {
+      "userId": "01",
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    },
+    {
+      "userId": "1.0",
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    },
+    {
+      "userId": " 1",
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    },
+    {
+      "userId": "abc",
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    },
+    {
+      "userId": null,
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "age": "14_or_older"
+    }
   ],
   "onboardingResponse": {
     "user": {

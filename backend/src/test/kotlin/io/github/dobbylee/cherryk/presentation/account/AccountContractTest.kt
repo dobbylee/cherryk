@@ -60,7 +60,7 @@ class AccountContractTest {
             fixtures["accountUpdateRequests"].values().map(AccountUpdateRequest::fromJson),
         )
         assertEquals(
-            OnboardingRequest(UserLevel.BEGINNER, "Europe/Paris"),
+            OnboardingRequest("1", UserLevel.BEGINNER, "Europe/Paris"),
             OnboardingRequest.fromJson(fixtures["onboardingRequest"]),
         )
     }

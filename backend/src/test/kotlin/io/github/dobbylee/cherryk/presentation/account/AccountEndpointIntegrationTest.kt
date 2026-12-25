@@ -84,9 +84,11 @@ class AccountEndpointIntegrationTest(
         val updates =
             fixtures["invalidAccountUpdateRequests"].values().map(JsonNode::toString) +
                 zones.map { """{"level":"intermediate","timeZone":"$it"}""" }
+        val userId = newcomer.session.userId
+        // Only the fault of each fixture may be the reason for the 400.
         val onboardings =
-            fixtures["invalidOnboardingRequests"].values().map(JsonNode::toString) +
-                zones.map { """{"level":"intermediate","timeZone":"$it","age":"14_or_older"}""" }
+            fixtures["invalidOnboardingRequests"].values().map { it.toString().replace(""""userId":"1"""", """"userId":"$userId"""") } +
+                zones.map { """{"userId":"$userId","level":"intermediate","timeZone":"$it","age":"14_or_older"}""" }
 
         (updates + notUsable).forEach { assertInvalid(write("PATCH", ACCOUNT, device, it), it) }
         (onboardings + notUsable).forEach { assertInvalid(write("POST", ONBOARDING, newcomer, it), it) }
@@ -101,7 +103,7 @@ class AccountEndpointIntegrationTest(
     fun `onboarding opens the account and a repeat keeps the first confirmation time`() {
         val device = signIn(createUser(ageConfirmed = false))
         val userId = device.session.userId
-        val request = objectMapper.writeValueAsString(fixtures["onboardingRequest"])
+        val request = onboardingRequest(userId)
         val blocked = listOf("GET" to ACCOUNT, "PATCH" to ACCOUNT, "GET" to SESSIONS, "DELETE" to "$SESSIONS/1")
         blocked.forEach { (method, path) ->
             val reply = write(method, path, device, """{"level":"beginner"}""")
@@ -122,9 +124,33 @@ class AccountEndpointIntegrationTest(
         val confirmedAt = assertNotNull(ageConfirmedAt(userId))
 
         clock.advance(Duration.ofMinutes(1))
-        val again = write("POST", ONBOARDING, device, """{"level":"intermediate","timeZone":"Asia/Seoul","age":"14_or_older"}""")
+        val again = write("POST", ONBOARDING, device, onboardingRequest(userId, "Asia/Seoul"))
         assertEquals("Asia/Seoul", json(again)["user"]["timeZone"].stringValue())
         assertEquals(confirmedAt, ageConfirmedAt(userId))
+    }
+
+    @Test
+    fun `onboarding for the account of another tab changes neither account`() {
+        val shown = signIn(createUser(ageConfirmed = false))
+        val signedIn = signIn(createUser(ageConfirmed = false))
+        val userIds = listOf(shown.session.userId, signedIn.session.userId)
+        val before = userIds.map(::accountRow)
+
+        listOf(userIds.first().toString(), "9".repeat(30)).forEach { shownUserId ->
+            val reply = write("POST", ONBOARDING, signedIn, onboardingRequest(shownUserId, "Asia/Seoul"))
+
+            assertAnswer(
+                409,
+                """{"error":{"code":"account_changed",""" +
+                    """"message":"You are now signed in with a different account. Nothing was saved."}}""",
+                reply,
+            )
+            assertEquals(emptyList(), reply.setCookies)
+        }
+
+        assertEquals(before, userIds.map(::accountRow))
+        assertEquals(listOf(null, null), userIds.map(::ageConfirmedAt))
+        assertEquals(200, write("POST", ONBOARDING, signedIn, onboardingRequest(userIds.last())).status)
     }
 
     @Test
@@ -244,7 +270,13 @@ class AccountEndpointIntegrationTest(
             val device = signIn()
             faults.connectionsLeft = 1
 
-            val reply = write(method, path.replace("/1", "/${device.session.sessionId}"), device, body)
+            val reply =
+                write(
+                    method,
+                    path.replace("/1", "/${device.session.sessionId}"),
+                    device,
+                    body.replace("USER_ID", device.session.userId.toString()),
+                )
 
             assertEquals(503, reply.status, "$method $path")
             assertContains(reply.body, """"code":"auth_unavailable"""")
@@ -290,7 +322,7 @@ class AccountEndpointIntegrationTest(
         listOf(
             Triple("GET", ACCOUNT, ""),
             Triple("PATCH", ACCOUNT, """{"level":"beginner"}"""),
-            Triple("POST", ONBOARDING, fixtures["onboardingRequest"].toString()),
+            Triple("POST", ONBOARDING, onboardingRequest(Long.MAX_VALUE)),
         ).forEach { (method, path, body) ->
             val response = answer(Long.MAX_VALUE, method, path, body)
             assertEquals(401, response.status, "$method $path")
@@ -323,6 +355,18 @@ class AccountEndpointIntegrationTest(
         CSRF_HEADER + mapOf("Content-Type" to contentType),
         HttpRequest.BodyPublishers.ofString(body),
     )
+
+    private fun onboardingRequest(
+        userId: Any,
+        timeZone: String = "Europe/Paris",
+    ) = """{"userId":"$userId","level":"beginner","timeZone":"$timeZone","age":"14_or_older"}"""
+
+    private fun accountRow(userId: Long): Map<String, Any?> =
+        jdbcClient
+            .sql("SELECT * FROM users WHERE id = :id")
+            .param("id", userId)
+            .query()
+            .singleRow()
 
     private fun ageConfirmedAt(userId: Long): OffsetDateTime? =
         jdbcClient
@@ -372,7 +416,7 @@ class AccountEndpointIntegrationTest(
         val CHANGES =
             listOf(
                 Triple("PATCH", ACCOUNT, """{"level":"intermediate"}"""),
-                Triple("POST", ONBOARDING, """{"level":"intermediate","timeZone":"Asia/Seoul","age":"14_or_older"}"""),
+                Triple("POST", ONBOARDING, """{"userId":"USER_ID","level":"intermediate","timeZone":"Asia/Seoul","age":"14_or_older"}"""),
                 Triple("DELETE", "$SESSIONS/1", ""),
             )
     }

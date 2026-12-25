@@ -87,12 +87,13 @@ describe("OnboardingPage", () => {
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
     expect(requestsTo(ONBOARDING)[0].body).toEqual({
+      userId: newUser.id,
       level: "intermediate",
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       age: "14_or_older",
     });
     // Everything else is refused until onboarding is done.
-    expect(requests.map(({ route }) => route)).toEqual([ME, ME, ONBOARDING]);
+    expect(requests.map(({ route }) => route)).toEqual([ME, ONBOARDING]);
   });
 
   it("asks to agree only to the terms and names both documents", async () => {
@@ -241,11 +242,12 @@ describe("OnboardingPage", () => {
     );
   });
 
-  it("does not send the answers for another account", async () => {
+  it("starts over when another tab changed the account", async () => {
     await openForm();
     choose("I am 14 or older");
     answers[ME] = () =>
       Response.json({ user: { ...newUser, id: "2", displayName: "Other" } });
+    answers[ONBOARDING] = failure(409, "account_changed");
     press("Continue");
     const notice = await screen.findByText(
       /different account\. Nothing was saved\./,
@@ -257,7 +259,12 @@ describe("OnboardingPage", () => {
     expect(
       screen.getByRole("radio", { name: "I am 14 or older" }),
     ).toHaveProperty("checked", false);
-    expect(requestsTo(ONBOARDING)).toEqual([]);
+    expect(requestsTo(ONBOARDING).map(({ body }) => body)).toMatchObject([
+      { userId: newUser.id },
+    ]);
+    expect(
+      screen.queryByText(/couldn’t confirm that your settings/),
+    ).toBeNull();
   });
 
   it("explains on the home page why the setup was not saved", async () => {

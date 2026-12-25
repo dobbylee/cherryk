@@ -13,7 +13,7 @@ type Notice = { text: string; tone: "error" | "success" };
 
 export function useSignedInDevices(
   userId: string,
-  { endSessionOn401, isStillSignedInAs, refresh }: AuthSession,
+  { endSessionOn401, isStillSignedInAs }: AuthSession,
 ) {
   const [devices, setDevices] = useState<SignedInDevice[] | null>(null);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -21,17 +21,27 @@ export function useSignedInDevices(
   const [notice, setNotice] = useState<Notice | null>(null);
   const loadTracker = useRef(0);
 
-  const load = useCallback(async () => {
-    const result = await runLatestRequest(loadTracker, fetchAccountSessions);
-    if (result.status === "success") {
-      setDevices(result.value.sessions);
-    } else if (result.status === "error" && !endSessionOn401(result.error)) {
-      setHasLoadError(true);
-    }
-  }, [endSessionOn401]);
+  const load = useCallback(
+    async (isRetry: boolean) => {
+      const result = await runLatestRequest(loadTracker, async () =>
+        // The account may have changed since the page was opened.
+        isRetry && !(await isStillSignedInAs(userId))
+          ? null
+          : fetchAccountSessions(),
+      );
+      if (result.status === "success") {
+        if (result.value) {
+          setDevices(result.value.sessions);
+        }
+      } else if (result.status === "error" && !endSessionOn401(result.error)) {
+        setHasLoadError(true);
+      }
+    },
+    [endSessionOn401, isStillSignedInAs, userId],
+  );
 
   useEffect(() => {
-    void load();
+    void load(false);
     return () => invalidateLatestRequest(loadTracker);
   }, [load]);
 
@@ -91,9 +101,7 @@ export function useSignedInDevices(
     notice,
     reload: () => {
       setHasLoadError(false);
-      // The account may have changed since the page was opened.
-      void refresh();
-      void load();
+      void load(true);
     },
     signingOutId,
     signOutDevice,
