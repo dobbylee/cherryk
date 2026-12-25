@@ -92,19 +92,42 @@ back while maintenance mode is on. Therefore:
    Vercel to `write-frozen` and redeploy it. The push also deploys Vercel, so the
    setting must already be in place.
 2. Push `main`. The digest exists only after CI and the GHCR publish succeed.
-3. Switch the running backend to `write-frozen`, verify a fresh backup, and run the
-   queries below. Record counts and hashes only.
+3. Switch the running backend to `write-frozen`: set `CHERRYK_MAINTENANCE_MODE` in
+   `backend.env.production` and recreate the container with
+   `docker compose up -d --no-deps backend`, because a running container keeps its old
+   environment. Make sure the file ends with a newline before appending a line. Then
+   verify a fresh backup and run the queries below. Record counts and hashes only.
 4. Start the published digest once as a private temporary container so that it only
-   applies the migration, then compare the results. Publish no port and do not give
-   it the `backend` network alias, so no request can reach it.
-5. Remove that container and any temporary credential file.
+   applies the migration, then compare the results. Write a file that sets only the
+   `backend` image to the published digest and pass it explicitly. Do not name it
+   `compose.override.yaml`, which Compose would load by itself later:
+
+   ```bash
+   sudo docker compose -f /opt/cherryk/compose.yaml -f <image file> \
+     run -d --no-deps --name cherryk-migration backend
+   ```
+
+   This keeps the server's configuration, publishes no port, and does not get the
+   `backend` network alias, so no request can reach it. If V15 fails on its lock
+   timeout, V13 and V14 stay applied; remove the container and start it again.
+
+5. Remove that container, the image file, and any temporary credential file.
 6. Keep the old backend running in `write-frozen` and turn the mode off only in the
    backend environment file. Then turn it off in Vercel and redeploy. Resume the
    runner only after that deployment is Ready in Production: the wrapper checks
    public `auth/me` once and rolls back on a `503`. It then starts the same digest
    with writes enabled.
 
-If a check failed, cancel the waiting deployment before resuming the runner.
+If a check failed, cancel the waiting deployment before resuming the runner. Both
+boundaries are still `write-frozen` then. To serve writes from the previous image
+meanwhile, turn the mode off on both and recreate the backend; the new rows need the
+reconcile script later. To deploy the same digest later, turn the mode off as in step 6
+first and re-run only the failed jobs while `main` is unchanged, because re-running all
+jobs builds a new image. Re-running a cancelled job has not been tried here.
+
+If the wrapper rolls back in step 6, the previous image starts from an environment file
+that already allows writes. Rows written until the newer image returns stay
+unclassified, so run the reconcile script below afterwards.
 
 Deploy this version together with the release that classifies new corrections and
 drafts. If it goes out alone, rows written until that release stay unclassified, and
