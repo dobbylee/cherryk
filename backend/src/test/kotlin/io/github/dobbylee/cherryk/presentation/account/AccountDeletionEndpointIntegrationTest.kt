@@ -18,6 +18,7 @@ import io.github.dobbylee.cherryk.support.SignedInDevice
 import io.github.dobbylee.cherryk.support.TokenAuthIntegrationTest
 import io.github.dobbylee.cherryk.support.UserOwnedTables
 import io.github.dobbylee.cherryk.support.contentsOf
+import io.github.dobbylee.cherryk.support.deleteFullAccounts
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -66,7 +67,8 @@ class AccountDeletionEndpointIntegrationTest(
     fun resetHooks() = hooks.reset()
 
     @AfterEach
-    fun stopThreads() {
+    fun cleanUp() {
+        jdbcClient.deleteFullAccounts()
         pause.release()
         executor.shutdownNow()
         assertTrue(executor.awaitTermination(TIMEOUT.seconds, TimeUnit.SECONDS))

@@ -10,6 +10,8 @@ import io.github.dobbylee.cherryk.support.RequestHooksConfiguration
 import io.github.dobbylee.cherryk.support.SignedInDevice
 import io.github.dobbylee.cherryk.support.TokenAuthIntegrationTest
 import io.github.dobbylee.cherryk.support.UserOwnedTables
+import io.github.dobbylee.cherryk.support.deleteFullAccounts
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
@@ -44,6 +46,9 @@ class AccountExportEndpointIntegrationTest(
 ) : TokenAuthIntegrationTest() {
     private val pool = (dataSource as DelegatingDataSource).targetDataSource as HikariDataSource
     private val objectMapper = jacksonObjectMapper()
+
+    @AfterEach
+    fun deleteAccounts() = jdbcClient.deleteFullAccounts()
 
     @Test
     fun `the file holds a section for every table that belongs to an account, or the table is excluded`() {

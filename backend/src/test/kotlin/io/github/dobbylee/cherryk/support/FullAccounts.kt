@@ -129,6 +129,11 @@ class FullAccount(
     }
 }
 
+/** Other tests share the database, and some expect no quiz attempts but their own. */
+fun JdbcClient.deleteFullAccounts() {
+    sql("DELETE FROM users WHERE display_name LIKE 'marker-%'").update()
+}
+
 /** All rows of [tables] as text, so that any difference shows. */
 fun JdbcClient.contentsOf(tables: Set<String>): Map<String, List<String>> =
     tables.associateWith { table ->
