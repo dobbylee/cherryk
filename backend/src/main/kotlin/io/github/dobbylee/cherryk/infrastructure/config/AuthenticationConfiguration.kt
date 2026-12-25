@@ -1,7 +1,10 @@
 package io.github.dobbylee.cherryk.infrastructure.config
 
+import io.github.dobbylee.cherryk.application.account.AccountDataExportService
+import io.github.dobbylee.cherryk.application.account.AccountDataExporter
 import io.github.dobbylee.cherryk.application.account.AccountProfileService
 import io.github.dobbylee.cherryk.application.account.AccountProfileStore
+import io.github.dobbylee.cherryk.application.account.ExportedAccountReader
 import io.github.dobbylee.cherryk.application.auth.AccessTokenIssuer
 import io.github.dobbylee.cherryk.application.auth.AccessTokenVerifier
 import io.github.dobbylee.cherryk.application.auth.AccountDeletionService
@@ -137,4 +140,14 @@ class AuthenticationConfiguration(
         clock: Clock,
         transactionManager: PlatformTransactionManager,
     ) = AccountProfileService(store, clock, transactionManager)
+
+    @Bean
+    fun accountDataExportService(
+        store: AuthSessionStore,
+        accountReader: ExportedAccountReader,
+        exporters: List<AccountDataExporter>,
+        presence: AccountPresence,
+        clock: Clock,
+        transactionManager: PlatformTransactionManager,
+    ) = AccountDataExportService(store, accountReader, exporters, presence, clock, transactionManager)
 }

@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "accountDataFile": {
+    "schemaVersion": 1,
+    "exportedAt": "2026-12-25T09:00:00.123456Z",
+    "account": {
+      "id": "1",
+      "displayName": "Cherry",
+      "email": "cherry@example.com",
+      "emailVerified": true,
+      "image": null,
+      "level": "beginner",
+      "explanationLanguage": "en",
+      "timeZone": "Europe/Paris",
+      "ageConfirmedAt": "2026-12-25T08:00:00Z",
+      "createdAt": "2026-07-24T00:00:00Z",
+      "updatedAt": "2026-12-25T08:00:00Z",
+      "lastActiveAt": null
+    },
+    "identities": [
+      {
+        "issuer": "https://accounts.google.com",
+        "subject": "1234567890",
+        "createdAt": "2026-07-24T00:00:00Z"
+      }
+    ],
+    "roles": [
+      {
+        "role": "admin",
+        "grantedAt": "2026-07-24T00:00:00Z",
+        "revokedAt": null
+      }
+    ],
+    "devices": [
+      {
+        "id": "7",
+        "deviceName": "Chrome on macOS",
+        "loginMethod": "google",
+        "createdAt": "2026-12-25T08:00:00Z",
+        "lastUsedAt": "2026-12-25T08:00:00Z",
+        "expiresAt": "2027-03-25T08:00:00Z"
+      }
+    ],
+    "securityEvents": [
+      {
+        "type": "data_exported",
+        "deviceId": "7",
+        "occurredAt": "2026-12-25T09:00:00.123456Z"
+      }
+    ],
+    "corrections": [
+      {
+        "id": "11",
+        "inputType": "text",
+        "originalText": "저는 학교에 공부했어요.",
+        "correctedText": "저는 학교에서 공부했어요.",
+        "naturalText": null,
+        "explanationEn": "Use 에서 for the place where an action happens.",
+        "createdAt": "2026-12-25T08:10:00Z",
+        "mistakes": [
+          {
+            "tag": "particle_location",
+            "category": "particles",
+            "originalPart": "학교에",
+            "correctedPart": "학교에서",
+            "explanationEn": "The action happens at school.",
+            "severity": "minor"
+          }
+        ]
+      }
+    ],
+    "quizAttempts": [
+      {
+        "id": "21",
+        "quizId": "3",
+        "quizType": "grammar",
+        "tag": "particle_object",
+        "category": "particles",
+        "difficulty": "beginner",
+        "questionEn": "Choose the correct particle.",
+        "sentenceKo": "저는 사과___ 먹어요.",
+        "selectedChoice": "이",
+        "isCorrect": false,
+        "attemptedAt": "2026-12-25T08:20:00Z"
+      }
+    ],
+    "tagStats": [
+      {
+        "tag": "particle_location",
+        "count": 1,
+        "lastSeenAt": "2026-12-25T08:10:00Z"
+      }
+    ],
+    "learningActivities": [
+      {
+        "correctionId": "11",
+        "quizAttemptId": null,
+        "occurredAt": "2026-12-25T08:10:00Z"
+      }
+    ],
+    "dailyUsage": [
+      {
+        "date": "2026-12-25",
+        "feature": "correction",
+        "units": 1,
+        "updatedAt": "2026-12-25T08:10:00Z"
+      }
+    ],
+    "usageRequests": [
+      {
+        "date": "2026-12-25",
+        "feature": "correction",
+        "units": 1,
+        "status": "committed",
+        "createdAt": "2026-12-25T08:09:50Z",
+        "updatedAt": "2026-12-25T08:10:00Z"
+      }
+    ]
+  }
+}

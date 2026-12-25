@@ -22,6 +22,7 @@ enum class AuthEventType(
     SESSION_REVOKED("session_revoked"),
     REFRESH_REUSE_DETECTED("refresh_reuse_detected"),
     ADMIN_GRANTED("admin_granted"),
+    DATA_EXPORTED("data_exported"),
 }
 
 /** How strongly a transaction holds the `users` row. */
