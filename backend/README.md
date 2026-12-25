@@ -295,7 +295,7 @@ off-host unit as failed and never touches the local archives. The script:
 Missing tools or settings, invalid values, stale archives, encryption errors, and
 upload or verification failures all exit non-zero. Check with
 `systemctl is-failed cherryk-postgres-offsite-backup.service` or
-`systemctl --failed`. Alerts will build on this unit state.
+`systemctl --failed`. "Uptime and backup alerts" reports the same result to a phone.
 
 Remote retention belongs to the bucket lifecycle rule, not to the script, which
 has no delete permission. This runbook assumes the lifecycle job runs about once a
@@ -312,14 +312,15 @@ expiry. `CHERRYK_OFFSITE_MAX_REMOTE_AGE_HOURS` cannot be raised to 144 or more. 
 failed check does not delete anything: an operator must fix the rule or delete the
 old objects with their own credentials that day.
 
-Known limits until alerts exist:
+Known limits:
 
 - Retention is by age, not by count. If uploads stop, the lifecycle rule still
   deletes, and no off-host copy is left about 4 to 5 days after the last upload.
   Uploads stop silently when systemd ignores `OnSuccess=`, or when the local backup
   fails and so never starts the off-host unit. The retention check leaves one day to
-  act, so check both units every day until a failed-unit alert exists:
-  `systemctl --failed` and the date of the newest `verified` line in
+  act. Install the alerts in "Uptime and backup alerts" for both units. Until their
+  first pings are confirmed, check both units every day: `systemctl --failed` and the
+  date of the newest `verified` line in
   `journalctl -u cherryk-postgres-offsite-backup.service`.
 - After losing the server, copy the newest object out within about 4 days of the
   last upload, before the lifecycle rule removes it.
@@ -480,6 +481,64 @@ libpq service file were removed after the retention period and checks of the
 active OCI database, Flyway, current backups, and public health. Keep using the
 OCI database and daily backups; legacy Neon credentials must never be reintroduced
 into the active backend environment.
+
+## Uptime and backup alerts
+
+Two outside services watch Production, so an alert still arrives when the server is
+down. Neither receives user data.
+
+- UptimeRobot checks the public site and health endpoint every 5 minutes and pushes to
+  its phone app.
+- Healthchecks.io expects a ping after each backup and alerts through ntfy and email
+  when a backup fails or when no ping arrives in time. The second case covers a stopped
+  timer, a dead server, and an off-host transfer that never starts.
+
+`ops/cherryk-backup-heartbeat.conf` runs `ops/backup-heartbeat.sh` from
+`ExecStopPost=` on both backup units. It sends only success or failure, never output or
+logs, and a failed ping or a missing URL never fails the backup. Treat the ping URLs and
+the ntfy topic as secrets: whoever has them can send a false success or read the alerts.
+
+Operator setup. The server steps need approval:
+
+1. In UptimeRobot, add an HTTP monitor for `https://cherryk.kr` and a keyword monitor
+   that alerts when `"status":"UP"` is missing from
+   `https://api.cherryk.kr/actuator/health`. Install the phone app and allow its
+   notifications.
+2. In Healthchecks.io, create one check per unit with the cron schedule `30 18 * * *` in
+   UTC: `postgres-backup` with a 1-hour grace time and, once off-host backups are
+   installed, `postgres-offsite-backup` with a 2-hour grace time. Connect email and an
+   ntfy topic with a long random name, and subscribe to that topic in the ntfy app.
+3. Create root-owned `/opt/cherryk/backup-heartbeat.env` with mode `600`. Leave out the
+   second line until the off-host unit is installed:
+
+   ```text
+   CHERRYK_HEARTBEAT_LOCAL_BACKUP_URL=https://hc-ping.com/<uuid>
+   CHERRYK_HEARTBEAT_OFFSITE_BACKUP_URL=https://hc-ping.com/<uuid>
+   ```
+
+4. Install the script and the drop-in. When the off-host unit exists, repeat the last
+   three commands with `cherryk-postgres-offsite-backup` in both paths:
+
+   ```bash
+   sudo install -o root -g root -m 755 ops/backup-heartbeat.sh /usr/local/sbin/cherryk-backup-heartbeat
+   sudo install -d -o root -g root -m 755 /etc/systemd/system/cherryk-postgres-backup.service.d
+   sudo install -o root -g root -m 644 ops/cherryk-backup-heartbeat.conf /etc/systemd/system/cherryk-postgres-backup.service.d/heartbeat.conf
+   sudo systemctl daemon-reload
+   ```
+
+5. Run `sudo systemctl start cherryk-postgres-backup.service` and confirm that every
+   installed check turns green. A check that never received a ping never alerts. If one
+   stays gray, the unit's journal says whether the URL was invalid or the ping was not
+   accepted, for example because the check does not exist.
+6. Confirm that a failure reaches the phone without breaking a real backup:
+
+   ```bash
+   sudo systemd-run --wait --property=EnvironmentFile=/opt/cherryk/backup-heartbeat.env \
+     --setenv=SERVICE_RESULT=exit-code \
+     /usr/local/sbin/cherryk-backup-heartbeat cherryk-postgres-backup
+   ```
+
+   Then start the backup unit again so the check returns to green.
 
 ## OpenAI correction
 
