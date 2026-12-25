@@ -258,6 +258,7 @@ route to it. The application port exposes `/actuator/health` and no metrics. The
 | Logins                  | `cherryk_auth_sign_in_total` by `outcome`                              |
 | Token refreshes         | `cherryk_auth_refresh_total` by `outcome`                              |
 | Authentication cleanup  | `cherryk_auth_cleanup_last_success_seconds`, a Unix time, `0` if never |
+| Unfinished accounts     | `cherryk_auth_cleanup_unfinished_accounts_total`, accounts deleted     |
 | Database pool           | `hikaricp_connections_*`, especially `pending` and `timeout`           |
 | JVM and logged problems | `jvm_*`, `process_*`, `logback_events_total`                           |
 
@@ -702,8 +703,8 @@ location from the connection, so also add the advanced data scrubbing rule
 Since the token sign-in, a broken `CHERRYK_SESSION` cookie no longer causes the `500` that
 earlier checks used: the backend ignores that cookie. No public request replaces it. To
 confirm backend delivery, run the deployed image once against an empty database of its own
-and stop that database. The hourly cleanup then fails and reports a
-`CannotCreateTransactionException`. It first runs one minute after startup, so stop the
+and stop that database. Both steps of the hourly cleanup then fail and report a
+`CannotCreateTransactionException` and a `CannotGetJdbcConnectionException`. It first runs one minute after startup, so stop the
 database within that minute. If you miss it, the next run is an hour later: remove both
 containers and start again. The commands pass only the DSN and touch neither the running
 backend nor its database:
@@ -722,8 +723,8 @@ sudo sh -c 'grep "^SENTRY_DSN=" /opt/cherryk/backend.env.production |
 # Repeat until this prints both lines, then stop the database within a minute.
 sudo docker logs sentry-probe 2>&1 | grep -E 'Error tracking is enabled|Started CherryK'
 sudo docker stop sentry-probe-db
-# About 70 seconds after startup this prints one line, and one event arrives.
-sudo docker logs sentry-probe 2>&1 | grep 'authentication records failed'
+# About 90 seconds after startup this prints two lines, and two events arrive.
+sudo docker logs sentry-probe 2>&1 | grep 'expired records failed'
 sudo docker rm -f -v sentry-probe sentry-probe-db
 sudo docker network rm sentry-probe
 ```
@@ -966,7 +967,7 @@ Learners delete their account and download their data in Settings. Deletion remo
   within 10 seconds of the account's creation. Accounts from before the switch, or created by
   the previous image during a rollback, have no such event and never qualify. Without the
   event an account is kept. The job skips this step in `write-frozen` mode and counts
-  deletions in `cherryk.auth.cleanup.unfinished.accounts`. A failure is reported to Sentry
+  deletions in `cherryk_auth_cleanup_unfinished_accounts_total`. A failure is reported to Sentry
   and the next run tries again. Only `write-frozen` mode pauses the step. Review the 10 seconds if the
   backend ever starts that fast, because the start-up time is what separates the two images.
 - Deleted data stays in backups until they expire. Restoring Production from a backup brings
