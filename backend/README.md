@@ -959,11 +959,16 @@ Learners delete their account and download their data in Settings. Deletion remo
 - A `500` from the deletion request does not say whether the account is gone, and a `401`
   from `me` does not either, because it also means that only the device session ended. Look
   the account up as below. No row, or only one created after the deletion, means it is gone.
-- **Unfinished setup:** an hourly job deletes accounts that were created after the token
-  sign-in was released, never confirmed their age, and have no learning records, about 24
-  hours after their last activity. Older accounts and accounts with learning records never
-  qualify. A failed run reports itself to Sentry and the next run tries again. No setting
-  turns the job off: only an image without it does.
+- **Data downloads** are limited to 5 an hour per learner and record a `data_exported` event.
+- **Unfinished setup:** an hourly job deletes up to 100 accounts that never confirmed their
+  age, have no learning or usage records, and were last active at least 24 hours ago. It only
+  takes accounts created with the token sign-in, which it recognizes by a `signed_in` event
+  within 10 seconds of the account's creation. Accounts from before the switch, or created by
+  the previous image during a rollback, have no such event and never qualify. Without the
+  event an account is kept. The job skips this step in `write-frozen` mode and counts
+  deletions in `cherryk.auth.cleanup.unfinished.accounts`. A failure is reported to Sentry
+  and the next run tries again. Only `write-frozen` mode pauses the step. Review the 10 seconds if the
+  backend ever starts that fast, because the start-up time is what separates the two images.
 - Deleted data stays in backups until they expire. Restoring Production from a backup brings
   back accounts deleted after it was taken, and nothing lists them, because no record of a
   deletion is kept.
@@ -1121,6 +1126,8 @@ commit, let its CI succeed on `preview`, and fast-forward `main` to it. Vercel a
 wrapper then deploy matching versions. The revert also brings back the earlier privacy notice
 and terms, so give them the date of the revert. If the wrapper rolled back by itself, the
 backend is already back: either revert the same way or fix the cause and move forward.
+The previous image has no cleanup job, so after a permanent rollback empty `auth_sessions`
+with approval, and also delete `auth_events` if you do not move forward within 90 days.
 
 Normally leave Vercel alone until that push. Use its Instant Rollback, after the backend, only
 if the new pages themselves do harm. It serves a build that was already live in Production,
@@ -1143,6 +1150,10 @@ SQL
 ```
 
 Then release again from step 1 above, with the frontend and backend in the same commit.
+
+The previous image records activity only at sign-in. Someone who signed up with the token
+sign-in, never finished the setup, and only browsed during the rollback can therefore count
+as inactive and lose that empty account in the first cleanup.
 
 Flyway V6 guarded and backfilled verified Google provider/account subjects into
 `user_identities` before the retired authentication runtime was removed. A
