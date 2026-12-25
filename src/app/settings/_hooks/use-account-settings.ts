@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { AuthSession } from "@/app/_hooks/use-auth-session";
 import { fetchAccount, updateAccount } from "@/lib/api/account";
 import type {
   AccountResponse,
@@ -12,7 +13,8 @@ import { describeSettingsError } from "@/lib/settingsError";
 type Notice = { text: string; tone: "error" | "neutral" | "success" };
 
 export function useAccountSettings(
-  endSessionOn401: (error: unknown) => boolean,
+  userId: string,
+  { endSessionOn401, isStillSignedInAs }: AuthSession,
 ) {
   const [account, setAccount] = useState<AccountResponse | null>(null);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -50,6 +52,9 @@ export function useAccountSettings(
     setIsSaving(true);
     setNotice(null);
     try {
+      if (!(await isStillSignedInAs(userId))) {
+        return;
+      }
       // Show the answer: the server replaces old time zone names.
       setAccount(await updateAccount({ level, timeZone }));
       setChanges({});

@@ -1,13 +1,18 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AccountDeletionForm } from "@/app/_components/account-deletion-form";
-import { useAccountDeletion } from "@/app/_hooks/use-account-deletion";
+import type { AccountDeletion } from "@/app/_hooks/use-account-deletion";
 import { SettingsSection } from "./settings-section";
 
 const CONFIRMATION = "DELETE";
 
-export function DeleteAccountSection() {
-  const deletion = useAccountDeletion();
+export function DeleteAccountSection({
+  accountName,
+  deletion,
+}: {
+  accountName: string;
+  deletion: AccountDeletion;
+}) {
   const [isConfirming, setIsConfirming] = useState(false);
   const [typed, setTyped] = useState("");
   const openButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -46,6 +51,7 @@ export function DeleteAccountSection() {
     >
       {isConfirming ? (
         <AccountDeletionForm
+          accountName={accountName}
           canDelete={typed.trim() === CONFIRMATION}
           cancelLabel="Keep my account"
           deletion={deletion}

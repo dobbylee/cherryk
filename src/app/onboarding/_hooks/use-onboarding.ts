@@ -1,22 +1,26 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
-import { useAuthSession } from "@/app/_hooks/use-auth-session";
+import { useState, type FormEvent } from "react";
+import type { AuthSession } from "@/app/_hooks/use-auth-session";
 import { completeOnboarding } from "@/lib/api/account";
+import type { AuthUser } from "@/lib/contracts/auth";
 import type { UserLevel } from "@/lib/contracts/common";
 import { describeSettingsError } from "@/lib/settingsError";
 import { browserTimeZone } from "@/lib/timeZones";
 
 export type AgeAnswer = "14_or_older" | "under_14";
-type DeletionReason = "under-14" | "cancel";
+export type DeletionReason = "under-14" | "cancel";
 
-export function useOnboarding() {
+export function useOnboarding(
+  user: AuthUser,
+  { endSessionOn401, isStillSignedInAs }: AuthSession,
+) {
   const router = useRouter();
-  const session = useAuthSession();
-  const { endSessionOn401, onboardingUser, signOut, status } = session;
-  const [chosenLevel, setLevel] = useState<UserLevel | null>(null);
-  const [chosenTimeZone, setTimeZone] = useState<string | null>(null);
+  const [level, setLevel] = useState<UserLevel>(user.level);
+  const [timeZone, setTimeZone] = useState(
+    () => user.timeZone ?? browserTimeZone(),
+  );
   const [age, setAge] = useState<AgeAnswer | null>(null);
   const [deletionReason, setDeletionReason] = useState<DeletionReason | null>(
     null,
@@ -25,16 +29,6 @@ export function useOnboarding() {
   const [returnedFrom, setReturnedFrom] = useState<DeletionReason | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const level = chosenLevel ?? onboardingUser?.level ?? "beginner";
-  const timeZone =
-    chosenTimeZone ?? onboardingUser?.timeZone ?? browserTimeZone();
-
-  useEffect(() => {
-    if (status === "signed-out" || status === "authenticated") {
-      router.replace("/");
-    }
-  }, [router, status]);
 
   function askToDelete(reason: DeletionReason) {
     setError(null);
@@ -54,28 +48,31 @@ export function useOnboarding() {
     setIsSaving(true);
     setError(null);
     try {
+      if (!(await isStillSignedInAs(user.id))) {
+        setIsSaving(false);
+        return;
+      }
       await completeOnboarding({ level, timeZone, age });
       // Stay busy until the home page replaces this one.
       router.replace("/");
     } catch (caught) {
       setIsSaving(false);
-      if (!endSessionOn401(caught)) {
+      if (
+        !endSessionOn401(
+          caught,
+          "You were signed out before your setup was saved. Please sign in again.",
+        )
+      ) {
         setError(describeSettingsError(caught));
       }
     }
   }
 
   return {
-    ...session,
     age,
     cancelOnboarding: () => askToDelete("cancel"),
     deletionReason,
     error,
-    handleLogout: async () => {
-      if (await signOut()) {
-        router.replace("/");
-      }
-    },
     handleSubmit,
     isSaving,
     level,

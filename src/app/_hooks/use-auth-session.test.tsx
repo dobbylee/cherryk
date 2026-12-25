@@ -3,7 +3,7 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/lib/api/client";
-import { useAuthSession } from "./use-auth-session";
+import { setAccountChangedNotice, useAuthSession } from "./use-auth-session";
 
 const mocks = vi.hoisted(() => ({
   fetchCurrentUser: vi.fn(),
@@ -109,6 +109,23 @@ describe("useAuthSession", () => {
       result.current.endSessionOn401(new ApiRequestError("Sign in.", 401));
     });
     expect(result.current).toMatchObject({ status: "signed-out", user: null });
+  });
+
+  it("carries an account change across the redirect to onboarding, once", async () => {
+    mocks.fetchCurrentUser.mockResolvedValue({
+      user: { ...user, onboardingRequired: true },
+    });
+    setAccountChangedNotice("Another account.");
+    (await renderSettled()).unmount();
+
+    navigation.pathname = "/onboarding";
+    const onboarding = await renderSettled();
+    expect(onboarding.result.current).toMatchObject({
+      message: "Another account.",
+      messageTone: "neutral",
+    });
+    await act(() => onboarding.result.current.refresh());
+    expect(onboarding.result.current.message).toBeNull();
   });
 
   it("keeps the revoked-session reason for the page the user lands on", async () => {

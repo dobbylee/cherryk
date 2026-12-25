@@ -27,8 +27,8 @@ export function CancelSection({
           Don’t want to continue?
         </h2>
         <p className="mt-1 text-sm leading-6 text-[var(--muted)]">
-          Logging out doesn’t delete your account right away. To remove it and
-          all of your records now, cancel here.
+          Logging out doesn’t delete your account. To remove it and all of your
+          records now, cancel here.
         </p>
       </div>
       <button

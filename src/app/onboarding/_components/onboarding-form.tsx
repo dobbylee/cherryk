@@ -11,8 +11,10 @@ const ageAnswers: { label: string; value: AgeAnswer }[] = [
 ];
 
 export function OnboardingForm({
+  isBusy,
   onboarding,
 }: {
+  isBusy: boolean;
   onboarding: ReturnType<typeof useOnboarding>;
 }) {
   const {
@@ -25,10 +27,8 @@ export function OnboardingForm({
     setAge,
     setLevel,
     setTimeZone,
-    status,
     timeZone,
   } = onboarding;
-  const isBusy = isSaving || status === "loading";
   const firstAgeRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -104,7 +104,7 @@ export function OnboardingForm({
           <Link className="text-link" href="/privacy">
             Privacy Notice
           </Link>{" "}
-          explains how we use your data. We recently updated both documents.
+          explains how we use your data.
         </p>
       </div>
     </form>

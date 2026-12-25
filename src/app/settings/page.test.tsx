@@ -20,6 +20,8 @@ vi.mock("next/navigation", () => {
 });
 
 const account = fixtures.accountResponse;
+const { user } = fixtures.onboardingResponse;
+const otherUser = { ...user, id: "2", displayName: "Other" };
 const [currentDevice, otherDevice] = fixtures.accountSessionsResponse.sessions;
 const ME = "GET /api/v1/auth/me";
 const ACCOUNT = "GET /api/v1/account";
@@ -29,7 +31,7 @@ const REMOTE_SIGN_OUT = `DELETE /api/v1/account/sessions/${otherDevice.id}`;
 const EXPORT = "POST /api/v1/account/export";
 const DELETION = "POST /api/v1/account/deletion";
 
-let answers: Record<string, () => Response>;
+let answers: Record<string, () => Response | Promise<Response>>;
 let requests: { route: string; body: unknown }[];
 
 const noContent = () => new Response(null, { status: 204 });
@@ -216,7 +218,7 @@ describe("SettingsPage", () => {
     confirmDeletion();
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
     expect(requestsTo(DELETION).map(({ body }) => body)).toEqual([
-      { confirmation: "DELETE" },
+      { confirmation: "DELETE", userId: user.id },
     ]);
 
     cleanup();
@@ -245,16 +247,106 @@ describe("SettingsPage", () => {
     expect(requestsTo(DELETION)).toHaveLength(1);
   });
 
-  it("allows another try when a 500 left the account in place", async () => {
+  it("asks to check again before another try when the account is still there", async () => {
     answers[DELETION] = failure(500);
     await openSettings();
     confirmDeletion();
+    const check = await screen.findByRole("button", { name: "Check again" });
+    expect(screen.getByText(/doesn’t appear to be deleted yet/)).toBeTruthy();
+    expect(screen.queryByText(/hasn’t been deleted/)).toBeNull();
+    expect(document.activeElement).toBe(check);
     expect(
-      await screen.findByText(/Your account hasn’t been deleted/),
-    ).toBeTruthy();
-    answers[DELETION] = noContent;
+      screen.queryByRole("button", { name: "Permanently delete my account" }),
+    ).toBeNull();
+
+    fireEvent.click(check);
+    const message = await screen.findByText(/still appears to be there/);
+    expect(document.activeElement).toBe(message);
+    expect(requestsTo(DELETION)).toHaveLength(1);
+
+    // The first request did delete the account, only later.
+    answers[DELETION] = failure(401, "unauthorized");
     press("Permanently delete my account");
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
+    cleanup();
+    answers[ME] = () => Response.json({ user: null });
+    render(<HomePage />);
+    expect(
+      await screen.findByText(/appears to have been deleted/),
+    ).toBeTruthy();
+  });
+
+  it("does not take a revoked session for a deletion", async () => {
+    answers[DELETION] = failure(500);
+    await openSettings();
+    confirmDeletion();
+    const check = await screen.findByRole("button", { name: "Check again" });
+    answers[ME] = failure(401, "unauthorized");
+    answers["POST /api/auth/refresh"] = failure(401, "session_revoked");
+    fireEvent.click(check);
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
+    cleanup();
+    answers[ME] = () => Response.json({ user: null });
+    render(<HomePage />);
+    expect(
+      await screen.findByText(/signing in again creates a new account/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/appears to have been deleted/)).toBeNull();
+  });
+
+  it("shows the current account when another tab changed it before the deletion", async () => {
+    await openSettings();
+    press("Delete my account");
+    expect(screen.getByText(/Account to delete/).textContent).toBe(
+      `Account to delete: ${account.email}`,
+    );
+    press("Keep my account");
+
+    answers[ME] = () => Response.json({ user: otherUser });
+    answers[ACCOUNT] = () =>
+      Response.json({ ...account, email: "other@example.com" });
+    answers[DELETION] = failure(409, "account_changed");
+    confirmDeletion();
+    const notice = await screen.findByText(/so we didn’t delete anything/);
+    expect(document.activeElement).toBe(notice);
+    expect(await screen.findByText("other@example.com")).toBeTruthy();
+    expect(screen.queryByLabelText("Type DELETE to confirm")).toBeNull();
+    expect(requestsTo(DELETION).map(({ body }) => body)).toEqual([
+      { confirmation: "DELETE", userId: user.id },
+    ]);
+  });
+
+  it("keeps the previous account's result open when another one is signed in", async () => {
+    answers[DELETION] = failure(500);
+    await openSettings();
+    answers[ME] = () => Response.json({ user: otherUser });
+    confirmDeletion();
+    expect(
+      await screen.findByText(/whether the previous account was deleted/),
+    ).toBeTruthy();
+  });
+
+  it("does not save settings to another account", async () => {
+    await openSettings();
+    fireEvent.click(screen.getByRole("radio", { name: /^Intermediate/ }));
+    answers[ME] = () => Response.json({ user: otherUser });
+    press("Save changes");
+    expect(await screen.findByText(/so nothing was saved/)).toBeTruthy();
+    expect(requestsTo(UPDATE)).toEqual([]);
+  });
+
+  it("blocks logging out until the deletion result is known", async () => {
+    let finish!: (response: Response) => void;
+    answers[DELETION] = () =>
+      new Promise<Response>((resolve) => (finish = resolve));
+    await openSettings();
+    const menu = () => screen.getByRole("button", { name: /account menu/ });
+    confirmDeletion();
+    expect(menu()).toHaveProperty("disabled", true);
+    await waitFor(() => expect(requestsTo(DELETION)).toHaveLength(1));
+    finish(failure(500)());
+    await screen.findByRole("button", { name: "Check again" });
+    expect(menu()).toHaveProperty("disabled", true);
   });
 
   it("shows the retry page during maintenance without further requests", async () => {

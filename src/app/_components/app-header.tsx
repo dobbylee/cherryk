@@ -11,8 +11,9 @@ const navigationItems = [
   { href: "/quizzes", label: "Practice" },
 ] as const;
 
+// Global button styles would otherwise win and make the items look different.
 const userMenuItemClassName =
-  "flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]";
+  "flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm! font-semibold! text-[var(--foreground)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]";
 
 export function AppHeader({
   authBusy,
@@ -190,7 +191,7 @@ export function AppHeader({
                 }}
                 type="button"
               >
-                <span className="text-sm font-semibold">Log out</span>
+                Log out
               </button>
             </div>
           ) : null}

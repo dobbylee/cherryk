@@ -8,6 +8,7 @@ import { resolveAuthSession } from "@/lib/authSession";
 import type { AuthUser } from "@/lib/contracts/auth";
 import { invalidateLatestRequest, runLatestRequest } from "@/lib/latestRequest";
 
+export type AuthSession = ReturnType<typeof useAuthSession>;
 export type MessageTone = "error" | "neutral" | "success";
 
 type AuthSessionState = {
@@ -34,10 +35,20 @@ const initialState: AuthSessionState = {
 
 // Protected pages redirect home when signed out. Keep the reason so the home
 // page can show it after the cookies are gone.
-let signedOutNotice: { message: string; tone: MessageTone } | null = null;
+let pendingNotice: {
+  message: string;
+  tone: MessageTone;
+  // Shown once on the next page that stays open, even while signed in.
+  isForSignedIn: boolean;
+} | null = null;
 
 export function setSignedOutNotice(message: string, tone: MessageTone) {
-  signedOutNotice = { message, tone };
+  pendingNotice = { message, tone, isForSignedIn: false };
+}
+
+/** Refresh the session afterwards to show the account that is signed in now. */
+export function setAccountChangedNotice(message: string) {
+  pendingNotice = { message, tone: "neutral", isForSignedIn: true };
 }
 
 export function useAuthSession() {
@@ -64,11 +75,16 @@ export function useAuthSession() {
       resolved.status === "authenticated" ||
       resolved.status === "onboarding-required"
     ) {
-      signedOutNotice = null;
       const isReady = resolved.status === "authenticated";
+      const notice = pendingNotice?.isForSignedIn ? pendingNotice : null;
+      const willRedirect = isReady === isOnboardingPage;
+      if (!notice || !willRedirect) {
+        pendingNotice = null;
+      }
       setSession({
-        ...initialState,
         status: resolved.status,
+        message: notice?.message ?? null,
+        messageTone: notice?.tone ?? "error",
         user: isReady ? resolved.user : null,
         onboardingUser: isReady ? null : resolved.user,
       });
@@ -81,12 +97,12 @@ export function useAuthSession() {
     setSession({
       ...initialState,
       status: resolved.status,
-      message: resolved.message ?? signedOutNotice?.message ?? null,
+      message: resolved.message ?? pendingNotice?.message ?? null,
       messageTone: resolved.message
         ? "error"
-        : (signedOutNotice?.tone ?? "error"),
+        : (pendingNotice?.tone ?? "error"),
     });
-  }, []);
+  }, [isOnboardingPage]);
 
   useEffect(() => {
     void refresh();
@@ -102,17 +118,39 @@ export function useAuthSession() {
   }, [mustLeaveForOnboarding, router]);
 
   /** The client already tried to refresh, so a 401 from any request is final. */
-  const endSessionOn401 = useCallback((error: unknown) => {
+  const endSessionOn401 = useCallback((error: unknown, notice?: string) => {
     if (!(error instanceof ApiRequestError) || error.status !== 401) {
       return false;
     }
     if (error.code === "session_revoked") {
       setSignedOutNotice(error.message, "error");
+    } else if (notice) {
+      setSignedOutNotice(notice, "neutral");
     }
     invalidateLatestRequest(requestRef);
     setSession({ ...initialState, status: "signed-out" });
     return true;
   }, []);
+
+  /**
+   * Another tab can sign in to a different account. Then this tells the person
+   * that nothing was saved, and shows the current account.
+   */
+  const isStillSignedInAs = useCallback(
+    async (userId: string) => {
+      const { user } = await fetchCurrentUser();
+      // When signed out, the request itself answers 401.
+      if (!user || user.id === userId) {
+        return true;
+      }
+      setAccountChangedNotice(
+        "This browser is now signed in to a different account, so nothing was saved.",
+      );
+      void refresh();
+      return false;
+    },
+    [refresh],
+  );
 
   const signIn = useCallback(async () => {
     invalidateLatestRequest(requestRef);
@@ -141,7 +179,7 @@ export function useAuthSession() {
     }));
     const result = await runLatestRequest(requestRef, logout);
     if (result.status === "success") {
-      signedOutNotice = null;
+      pendingNotice = null;
       setSession({ ...initialState, status: "signed-out" });
       return true;
     }
@@ -162,6 +200,7 @@ export function useAuthSession() {
   return {
     ...session,
     endSessionOn401,
+    isStillSignedInAs,
     refresh,
     signIn,
     signOut,

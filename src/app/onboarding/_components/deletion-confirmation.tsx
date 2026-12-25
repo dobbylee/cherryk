@@ -1,8 +1,12 @@
 import { useEffect, useRef } from "react";
 import { AccountDeletionForm } from "@/app/_components/account-deletion-form";
-import { useAccountDeletion } from "@/app/_hooks/use-account-deletion";
+import type { AccountDeletion } from "@/app/_hooks/use-account-deletion";
+import type { DeletionReason } from "../_hooks/use-onboarding";
 
-const reasons = {
+const reasons: Record<
+  DeletionReason,
+  { title: string; text: string; cancelLabel: string }
+> = {
   "under-14": {
     title: "Are you under 14?",
     text: "CherryK is for people aged 14 or older. If you are under 14, we have to delete your account.",
@@ -16,13 +20,16 @@ const reasons = {
 };
 
 export function DeletionConfirmation({
+  accountName,
+  deletion,
   onBack,
   reason,
 }: {
+  accountName: string;
+  deletion: AccountDeletion;
   onBack: () => void;
-  reason: keyof typeof reasons;
+  reason: DeletionReason;
 }) {
-  const deletion = useAccountDeletion();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const { cancelLabel, text, title } = reasons[reason];
 
@@ -39,6 +46,7 @@ export function DeletionConfirmation({
         {title}
       </h2>
       <AccountDeletionForm
+        accountName={accountName}
         cancelLabel={cancelLabel}
         deletion={deletion}
         onCancel={onBack}

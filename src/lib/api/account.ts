@@ -47,8 +47,8 @@ export function exportAccountData() {
 
 // Do not run this inside withAuthLock: a 401 refreshes the session, which needs
 // the same lock.
-export function deleteAccount() {
-  const request: AccountDeletionRequest = { confirmation: "DELETE" };
+export function deleteAccount(userId: string) {
+  const request: AccountDeletionRequest = { confirmation: "DELETE", userId };
   return fetchNoContent("/api/v1/account/deletion", {
     method: "POST",
     body: JSON.stringify(request),

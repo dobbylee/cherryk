@@ -1,77 +1,119 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   checkAccountDeletion,
   requestAccountDeletion,
   type AccountDeletionOutcome,
 } from "@/lib/accountDeletion";
-import { setSignedOutNotice } from "./use-auth-session";
+import {
+  setAccountChangedNotice,
+  setSignedOutNotice,
+  type AuthSession,
+} from "./use-auth-session";
 
 type DeletionState = {
-  status: "idle" | "deleting" | "checking" | "unknown";
+  // While unclear, the only next step is to check again.
+  status: "idle" | "deleting" | "checking" | "unclear";
   message: string | null;
 };
 
 export type AccountDeletion = ReturnType<typeof useAccountDeletion>;
 
-export function useAccountDeletion() {
+export function useAccountDeletion(
+  userId: string,
+  refreshSession: AuthSession["refresh"],
+) {
   const router = useRouter();
+  const hadUnclearAnswer = useRef(false);
   const [state, setState] = useState<DeletionState>({
     status: "idle",
     message: null,
   });
 
-  function settle(outcome: AccountDeletionOutcome) {
+  function leaveSignedOut(message: string, tone: "neutral" | "success") {
+    setSignedOutNotice(message, tone);
+    // Stay busy until the home page replaces this one.
+    router.replace("/");
+  }
+
+  function showCurrentAccount(message: string) {
+    setAccountChangedNotice(message);
+    setState({ status: "idle", message: null });
+    void refreshSession();
+  }
+
+  function settle(outcome: AccountDeletionOutcome, isRecheck: boolean) {
     switch (outcome) {
       case "deleted":
-        setSignedOutNotice(
+        return leaveSignedOut(
           "Your account and all of your records have been deleted.",
           "success",
         );
-        break;
       case "probably-deleted":
-        setSignedOutNotice(
+        return leaveSignedOut(
           "You’re signed out, and your account appears to have been deleted.",
           "neutral",
         );
-        break;
       case "signed-out":
-        setSignedOutNotice(
-          "You were signed out, so we couldn’t confirm that your account was deleted. Sign in again to check.",
+        return leaveSignedOut(
+          "You were signed out, so we couldn’t confirm that your account was deleted. If it was, signing in again creates a new account.",
           "neutral",
         );
-        break;
+      case "account-changed":
+        return showCurrentAccount(
+          "This browser is now signed in to a different account, so we didn’t delete anything.",
+        );
+      case "account-changed-unclear":
+        return showCurrentAccount(
+          "This browser is now signed in to a different account. We couldn’t confirm whether the previous account was deleted.",
+        );
       case "not-deleted":
-        setState({
+        return setState({
           status: "idle",
-          message:
-            "Your account hasn’t been deleted. Please wait a moment and try again.",
+          message: "Your account hasn’t been deleted. Please try again.",
         });
-        return;
+      case "still-there":
+        hadUnclearAnswer.current = true;
+        return setState(
+          isRecheck
+            ? {
+                status: "idle",
+                message:
+                  "Your account still appears to be there. You can try to delete it again.",
+              }
+            : {
+                status: "unclear",
+                message:
+                  "Your account doesn’t appear to be deleted yet. Wait a moment, then check again.",
+              },
+        );
       case "unknown":
-        setState({
-          status: "unknown",
+        hadUnclearAnswer.current = true;
+        return setState({
+          status: "unclear",
           message:
             "We couldn’t confirm whether your account was deleted. Please check again before you do anything else.",
         });
-        return;
     }
-    // Stay busy until the home page replaces this one.
-    router.replace("/");
   }
 
   return {
     ...state,
     isBusy: state.status === "deleting" || state.status === "checking",
+    /** Leaving now would hide what happened to the account. */
+    mustStay: state.status !== "idle",
     requestDeletion: async () => {
       setState({ status: "deleting", message: null });
-      settle(await requestAccountDeletion());
+      settle(
+        await requestAccountDeletion(userId, hadUnclearAnswer.current),
+        false,
+      );
     },
     checkAgain: async () => {
       setState({ status: "checking", message: null });
-      settle(await checkAccountDeletion());
+      settle(await checkAccountDeletion(userId), true);
     },
     clearMessage: () => setState({ status: "idle", message: null }),
   };

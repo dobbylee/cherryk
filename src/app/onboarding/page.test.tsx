@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fixtures from "@/lib/contracts/fixtures/account.json";
+import HomePage from "@/app/page";
 import OnboardingPage from "./page";
 
 const mocks = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -33,8 +34,10 @@ let answers: Record<string, () => Response>;
 let requests: { route: string; body: unknown }[];
 
 const noContent = () => new Response(null, { status: 204 });
-const failure = (status: number) => () =>
-  Response.json({ error: { code: "error", message: "Failed." } }, { status });
+const failure =
+  (status: number, code = "error") =>
+  () =>
+    Response.json({ error: { code, message: "Failed." } }, { status });
 const requestsTo = (route: string) =>
   requests.filter((request) => request.route === route);
 
@@ -89,7 +92,7 @@ describe("OnboardingPage", () => {
       age: "14_or_older",
     });
     // Everything else is refused until onboarding is done.
-    expect(requests.map(({ route }) => route)).toEqual([ME, ONBOARDING]);
+    expect(requests.map(({ route }) => route)).toEqual([ME, ME, ONBOARDING]);
   });
 
   it("asks to agree only to the terms and names both documents", async () => {
@@ -101,7 +104,7 @@ describe("OnboardingPage", () => {
     expect(agreement.querySelector("a")?.getAttribute("href")).toBe("/terms");
     const notice = screen.getByText(/explains how we use your data/);
     expect(notice.textContent).toBe(
-      "Our Privacy Notice explains how we use your data. We recently updated both documents.",
+      "Our Privacy Notice explains how we use your data.",
     );
     expect(notice.querySelector("a")?.getAttribute("href")).toBe("/privacy");
     expect(screen.queryByRole("checkbox")).toBeNull();
@@ -182,7 +185,7 @@ describe("OnboardingPage", () => {
     press("Permanently delete my account");
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
     expect(requestsTo(DELETION).map(({ body }) => body)).toEqual([
-      { confirmation: "DELETE" },
+      { confirmation: "DELETE", userId: newUser.id },
     ]);
     expect(requestsTo(ONBOARDING)).toEqual([]);
   });
@@ -212,7 +215,7 @@ describe("OnboardingPage", () => {
     press("Permanently delete my account");
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
     expect(requestsTo(DELETION).map(({ body }) => body)).toEqual([
-      { confirmation: "DELETE" },
+      { confirmation: "DELETE", userId: newUser.id },
     ]);
     expect(requestsTo(LOGOUT)).toEqual([]);
   });
@@ -228,6 +231,58 @@ describe("OnboardingPage", () => {
     press("Check again");
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
     expect(requestsTo(DELETION)).toHaveLength(1);
+  });
+
+  it("shows the account that would be deleted", async () => {
+    await openForm();
+    press("Cancel and delete account");
+    expect(screen.getByText(/Account to delete/).textContent).toBe(
+      "Account to delete: Learner",
+    );
+  });
+
+  it("does not send the answers for another account", async () => {
+    await openForm();
+    choose("I am 14 or older");
+    answers[ME] = () =>
+      Response.json({ user: { ...newUser, id: "2", displayName: "Other" } });
+    press("Continue");
+    const notice = await screen.findByText(/so nothing was saved/);
+    expect(document.activeElement).toBe(notice);
+    expect(
+      screen.getByRole("heading", { name: "Welcome, Other" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "I am 14 or older" }),
+    ).toHaveProperty("checked", false);
+    expect(requestsTo(ONBOARDING)).toEqual([]);
+  });
+
+  it("explains on the home page why the setup was not saved", async () => {
+    answers[ONBOARDING] = failure(401);
+    await openForm();
+    choose("I am 14 or older");
+    press("Continue");
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
+
+    cleanup();
+    answers[ME] = () => Response.json({ user: null });
+    render(<HomePage />);
+    expect(
+      await screen.findByText(/signed out before your setup was saved/),
+    ).toBeTruthy();
+  });
+
+  it("blocks logging out until the deletion result is known", async () => {
+    answers[DELETION] = failure(500);
+    await openForm();
+    const logout = () => screen.getByRole("button", { name: "Log out" });
+    press("Cancel and delete account");
+    press("Permanently delete my account");
+    expect(logout()).toHaveProperty("disabled", true);
+    const check = await screen.findByRole("button", { name: "Check again" });
+    expect(logout()).toHaveProperty("disabled", true);
+    expect(document.activeElement).toBe(check);
   });
 
   it.each([

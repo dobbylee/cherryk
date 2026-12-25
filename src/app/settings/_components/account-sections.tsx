@@ -2,7 +2,7 @@ import type { FormEvent } from "react";
 import { LevelField } from "@/app/_components/level-field";
 import { TimeZoneField } from "@/app/_components/time-zone-field";
 import { formatDate } from "../_lib/format-time";
-import { useAccountSettings } from "../_hooks/use-account-settings";
+import type { useAccountSettings } from "../_hooks/use-account-settings";
 import {
   SectionError,
   SectionLoading,
@@ -10,11 +10,10 @@ import {
 } from "./settings-section";
 
 export function AccountSections({
-  endSessionOn401,
+  settings,
 }: {
-  endSessionOn401: (error: unknown) => boolean;
+  settings: ReturnType<typeof useAccountSettings>;
 }) {
-  const settings = useAccountSettings(endSessionOn401);
   const { account, change, hasLoadError, isSaving, notice, reload, save } =
     settings;
 
