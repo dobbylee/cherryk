@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AccountResponseSchema,
+  AccountSessionsResponseSchema,
   AccountUpdateRequestSchema,
   OnboardingRequestSchema,
   OnboardingResponseSchema,
@@ -10,7 +11,7 @@ import fixtures from "./fixtures/account.json";
 
 describe("account contract fixtures", () => {
   it("accepts every valid request and response unchanged", () => {
-    expect(fixtures.version).toBe(1);
+    expect(fixtures.version).toBe(2);
     expect(AccountResponseSchema.parse(fixtures.accountResponse)).toEqual(
       fixtures.accountResponse,
     );
@@ -23,6 +24,9 @@ describe("account contract fixtures", () => {
     expect(OnboardingResponseSchema.parse(fixtures.onboardingResponse)).toEqual(
       fixtures.onboardingResponse,
     );
+    expect(
+      AccountSessionsResponseSchema.parse(fixtures.accountSessionsResponse),
+    ).toEqual(fixtures.accountSessionsResponse);
   });
 
   it("answers onboarding with a body the me contract also accepts", () => {

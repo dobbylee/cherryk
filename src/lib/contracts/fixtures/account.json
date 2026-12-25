@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "accountResponse": {
     "displayName": "Cherry",
     "email": "cherry@example.com",
@@ -41,5 +41,23 @@
       "timeZone": "Europe/Paris",
       "onboardingRequired": false
     }
+  },
+  "accountSessionsResponse": {
+    "sessions": [
+      {
+        "id": "12",
+        "deviceName": "Chrome on macOS",
+        "createdAt": "2026-12-01T09:00:00Z",
+        "lastUsedAt": "2026-12-25T08:30:00.123456Z",
+        "current": true
+      },
+      {
+        "id": "7",
+        "deviceName": "Unknown device",
+        "createdAt": "2026-11-20T21:15:00Z",
+        "lastUsedAt": "2026-11-20T21:15:00Z",
+        "current": false
+      }
+    ]
   }
 }
