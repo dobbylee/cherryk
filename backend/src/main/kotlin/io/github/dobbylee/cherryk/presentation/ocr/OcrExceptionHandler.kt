@@ -1,5 +1,6 @@
 package io.github.dobbylee.cherryk.presentation.ocr
 
+import io.github.dobbylee.cherryk.application.auth.AccountDeletedException
 import io.github.dobbylee.cherryk.application.ocr.OcrApplicationException
 import io.github.dobbylee.cherryk.application.usage.UsageCapacityReachedException
 import io.github.dobbylee.cherryk.application.usage.UsageLimitExceededException
@@ -16,7 +17,7 @@ import org.springframework.web.multipart.MultipartException
 
 @RestControllerAdvice(assignableTypes = [OcrController::class])
 class OcrExceptionHandler {
-    @ExceptionHandler(OcrAuthenticationException::class)
+    @ExceptionHandler(OcrAuthenticationException::class, AccountDeletedException::class)
     fun authenticationRequired(): ResponseEntity<ApiErrorResponse> =
         errorResponse(
             HttpStatus.UNAUTHORIZED,

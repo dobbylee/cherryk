@@ -1,5 +1,7 @@
 package io.github.dobbylee.cherryk.presentation.correction
 
+import io.github.dobbylee.cherryk.application.auth.AccountPresence
+import io.github.dobbylee.cherryk.application.auth.whileExists
 import io.github.dobbylee.cherryk.application.correction.CorrectionApplicationResult
 import io.github.dobbylee.cherryk.application.correction.CorrectionApplicationService
 import io.github.dobbylee.cherryk.application.correction.CorrectionMistake
@@ -25,6 +27,7 @@ import tools.jackson.databind.JsonNode
 class CorrectionController(
     private val currentUserResolver: CurrentUserResolver,
     private val correctionService: CorrectionApplicationService,
+    private val accounts: AccountPresence,
 ) {
     @PostMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
     fun correct(
@@ -45,21 +48,23 @@ class CorrectionController(
             CorrectionCreateRequest.fromJson(payload)
                 ?: throw CorrectionInvalidRequestException()
         val result =
-            try {
-                correctionService.correct(
-                    userId = authenticatedUser.id,
-                    request = request.toApplicationRequest(),
-                )
-            } catch (exception: CorrectionOutputException) {
-                throw exception
-            } catch (exception: UsageLimitExceededException) {
-                throw exception
-            } catch (exception: UsageCapacityReachedException) {
-                throw exception
-            } catch (exception: UsageRateLimitedException) {
-                throw exception
-            } catch (exception: RuntimeException) {
-                throw CorrectionUnavailableException(exception)
+            accounts.whileExists(authenticatedUser.id) {
+                try {
+                    correctionService.correct(
+                        userId = authenticatedUser.id,
+                        request = request.toApplicationRequest(),
+                    )
+                } catch (exception: CorrectionOutputException) {
+                    throw exception
+                } catch (exception: UsageLimitExceededException) {
+                    throw exception
+                } catch (exception: UsageCapacityReachedException) {
+                    throw exception
+                } catch (exception: UsageRateLimitedException) {
+                    throw exception
+                } catch (exception: RuntimeException) {
+                    throw CorrectionUnavailableException(exception)
+                }
             }
 
         return CorrectionResponse.from(result)

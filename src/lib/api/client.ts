@@ -66,7 +66,9 @@ export async function fetchNoContent(
 }
 
 // The backend rejects with 401 before running a request, so sending it once more
-// after a successful refresh cannot repeat work or usage charges.
+// after a successful refresh cannot repeat work or usage charges. The exception is
+// an account deleted while the request ran: its session is gone, so it cannot be
+// refreshed and nothing is sent again.
 async function sendRequest(
   path: string,
   init?: ApiRequestInit,

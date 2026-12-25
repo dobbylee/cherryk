@@ -1,5 +1,6 @@
 package io.github.dobbylee.cherryk.presentation.correction
 
+import io.github.dobbylee.cherryk.application.auth.AccountDeletedException
 import io.github.dobbylee.cherryk.application.correction.CorrectionOutputException
 import io.github.dobbylee.cherryk.application.usage.UsageCapacityReachedException
 import io.github.dobbylee.cherryk.application.usage.UsageLimitExceededException
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 
 @RestControllerAdvice(assignableTypes = [CorrectionController::class])
 class CorrectionExceptionHandler {
-    @ExceptionHandler(CorrectionAuthenticationException::class)
+    @ExceptionHandler(CorrectionAuthenticationException::class, AccountDeletedException::class)
     fun authenticationRequired(): ResponseEntity<ApiErrorResponse> =
         errorResponse(
             HttpStatus.UNAUTHORIZED,

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "accountDeletionRequest": { "confirmation": "DELETE", "userId": "1" },
+  "invalidAccountDeletionRequests": [
+    {},
+    { "userId": "1" },
+    { "confirmation": "delete", "userId": "1" },
+    { "confirmation": "DELETE ", "userId": "1" },
+    { "confirmation": "", "userId": "1" },
+    { "confirmation": null, "userId": "1" },
+    { "confirmation": true, "userId": "1" },
+    { "confirmation": ["DELETE"], "userId": "1" },
+    { "confirmation": "DELETE" },
+    { "confirmation": "DELETE", "userId": null },
+    { "confirmation": "DELETE", "userId": 1 },
+    { "confirmation": "DELETE", "userId": "" },
+    { "confirmation": "DELETE", "userId": "0" },
+    { "confirmation": "DELETE", "userId": "01" },
+    { "confirmation": "DELETE", "userId": "-1" },
+    { "confirmation": "DELETE", "userId": " 1" },
+    { "confirmation": "DELETE", "userId": "me" }
+  ],
+  "accountChangedError": {
+    "error": {
+      "code": "account_changed",
+      "message": "You are now signed in with a different account. Nothing was deleted."
+    }
+  }
+}

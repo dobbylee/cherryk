@@ -1,5 +1,7 @@
 package io.github.dobbylee.cherryk.presentation.quiz
 
+import io.github.dobbylee.cherryk.application.auth.AccountPresence
+import io.github.dobbylee.cherryk.application.auth.whileExists
 import io.github.dobbylee.cherryk.application.quiz.QuizAttemptFailure
 import io.github.dobbylee.cherryk.application.quiz.QuizAttemptInput
 import io.github.dobbylee.cherryk.application.quiz.QuizAttemptResult
@@ -31,6 +33,7 @@ class QuizController(
     private val currentUserResolver: CurrentUserResolver,
     private val recommendationService: QuizRecommendationService,
     private val attemptService: QuizAttemptService,
+    private val accounts: AccountPresence,
 ) {
     @GetMapping(
         "/recommend",
@@ -74,16 +77,18 @@ class QuizController(
             QuizAttemptRequest.fromJson(payload)
                 ?: throw QuizInvalidRequestException("Quiz attempt request is invalid.")
         val result =
-            try {
-                attemptService.submit(
-                    QuizAttemptInput(
-                        userId = userId,
-                        quizId = request.quizId,
-                        selectedChoiceId = request.selectedChoiceId,
-                    ),
-                )
-            } catch (exception: RuntimeException) {
-                throw QuizUnavailableException("Quiz attempt is unavailable.", exception)
+            accounts.whileExists(userId) {
+                try {
+                    attemptService.submit(
+                        QuizAttemptInput(
+                            userId = userId,
+                            quizId = request.quizId,
+                            selectedChoiceId = request.selectedChoiceId,
+                        ),
+                    )
+                } catch (exception: RuntimeException) {
+                    throw QuizUnavailableException("Quiz attempt is unavailable.", exception)
+                }
             }
         return when (result) {
             is QuizAttemptResult.Success -> QuizAttemptResponse.from(result.value)

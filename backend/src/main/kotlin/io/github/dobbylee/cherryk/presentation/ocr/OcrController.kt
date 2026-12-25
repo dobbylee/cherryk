@@ -1,6 +1,8 @@
 package io.github.dobbylee.cherryk.presentation.ocr
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import io.github.dobbylee.cherryk.application.auth.AccountPresence
+import io.github.dobbylee.cherryk.application.auth.whileExists
 import io.github.dobbylee.cherryk.application.ocr.OcrApplicationException
 import io.github.dobbylee.cherryk.application.ocr.OcrApplicationService
 import io.github.dobbylee.cherryk.application.ocr.OcrUpload
@@ -23,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile
 class OcrController(
     private val currentUserResolver: CurrentUserResolver,
     private val ocrService: OcrApplicationService,
+    private val accounts: AccountPresence,
 ) {
     @PostMapping(
         "/extract",
@@ -50,24 +53,26 @@ class OcrController(
                 }
                 ?: throw OcrAuthenticationException()
         val result =
-            try {
-                ocrService.extract(
-                    authenticatedUser.id,
-                    OcrUpload(
-                        bytes = image.bytes,
-                        declaredContentType = image.contentType,
-                    ),
-                )
-            } catch (exception: OcrApplicationException) {
-                throw exception
-            } catch (exception: UsageLimitExceededException) {
-                throw exception
-            } catch (exception: UsageCapacityReachedException) {
-                throw exception
-            } catch (exception: UsageRateLimitedException) {
-                throw exception
-            } catch (exception: RuntimeException) {
-                throw OcrUnavailableException(exception)
+            accounts.whileExists(authenticatedUser.id) {
+                try {
+                    ocrService.extract(
+                        authenticatedUser.id,
+                        OcrUpload(
+                            bytes = image.bytes,
+                            declaredContentType = image.contentType,
+                        ),
+                    )
+                } catch (exception: OcrApplicationException) {
+                    throw exception
+                } catch (exception: UsageLimitExceededException) {
+                    throw exception
+                } catch (exception: UsageCapacityReachedException) {
+                    throw exception
+                } catch (exception: UsageRateLimitedException) {
+                    throw exception
+                } catch (exception: RuntimeException) {
+                    throw OcrUnavailableException(exception)
+                }
             }
 
         return OcrExtractResponse(

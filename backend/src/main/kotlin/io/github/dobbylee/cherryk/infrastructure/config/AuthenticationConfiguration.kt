@@ -5,12 +5,14 @@ import io.github.dobbylee.cherryk.application.account.AccountProfileStore
 import io.github.dobbylee.cherryk.application.auth.AccessTokenIssuer
 import io.github.dobbylee.cherryk.application.auth.AccessTokenVerifier
 import io.github.dobbylee.cherryk.application.auth.AccountDeletionService
+import io.github.dobbylee.cherryk.application.auth.AccountPresence
 import io.github.dobbylee.cherryk.application.auth.AdminBootstrap
 import io.github.dobbylee.cherryk.application.auth.AdminRoleStore
 import io.github.dobbylee.cherryk.application.auth.AuthRecordCleanup
 import io.github.dobbylee.cherryk.application.auth.AuthSessionService
 import io.github.dobbylee.cherryk.application.auth.AuthSessionStore
 import io.github.dobbylee.cherryk.application.auth.SignedInPrincipals
+import io.github.dobbylee.cherryk.application.auth.UserRowLock
 import io.github.dobbylee.cherryk.infrastructure.errortracking.SentryErrorTracking
 import io.github.dobbylee.cherryk.infrastructure.metrics.AuthMetrics
 import io.github.dobbylee.cherryk.infrastructure.persistence.account.JdbcAccountProfileStore
@@ -122,6 +124,9 @@ class AuthenticationConfiguration(
         store: AuthSessionStore,
         transactionManager: PlatformTransactionManager,
     ) = AccountDeletionService(store, transactionManager)
+
+    @Bean
+    fun accountPresence(store: AuthSessionStore) = AccountPresence { userId -> store.lockUser(userId, UserRowLock.EXISTS) }
 
     @Bean
     fun accountProfileStore(jdbcClient: JdbcClient): AccountProfileStore = JdbcAccountProfileStore(jdbcClient)

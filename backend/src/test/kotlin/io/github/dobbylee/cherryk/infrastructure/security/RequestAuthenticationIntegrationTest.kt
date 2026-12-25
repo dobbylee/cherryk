@@ -222,6 +222,7 @@ class RequestAuthenticationIntegrationTest(
                 "POST" to "/api/auth/refresh",
                 "POST" to "/api/auth/logout",
                 "POST" to "/api/v1/account/onboarding",
+                "POST" to "/api/v1/account/deletion",
             ),
             answers.keys - blocked,
         )
@@ -233,7 +234,8 @@ class RequestAuthenticationIntegrationTest(
         val device = signIn(createUser(ageConfirmed = false))
         assertContains(get("/api/v1/auth/me", device.accessCookie).body, """"onboardingRequired":true""")
 
-        mapOf("onboarding" to 400, "export" to 404, "deletion" to 404).forEach { (action, status) ->
+        // The deletion is refused because this request does not confirm it.
+        mapOf("onboarding" to 400, "export" to 404, "deletion" to 400).forEach { (action, status) ->
             assertEquals(status, post("/api/v1/account/$action", device.accessCookie).status, action)
             listOf(get("/api/v1/account/$action", device.accessCookie), post("/api/v1/account/$action/x", device.accessCookie))
                 .forEach { assertEquals(ONBOARDING_REQUIRED, "${it.status} ${it.body}", action) }

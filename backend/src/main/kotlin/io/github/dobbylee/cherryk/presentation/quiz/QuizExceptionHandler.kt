@@ -1,5 +1,6 @@
 package io.github.dobbylee.cherryk.presentation.quiz
 
+import io.github.dobbylee.cherryk.application.auth.AccountDeletedException
 import io.github.dobbylee.cherryk.application.quiz.QuizAttemptFailure
 import io.github.dobbylee.cherryk.platform.web.ApiErrorResponse
 import io.github.dobbylee.cherryk.platform.web.apiError
@@ -12,7 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 
 @RestControllerAdvice(assignableTypes = [QuizController::class])
 class QuizExceptionHandler {
-    @ExceptionHandler(QuizAuthenticationException::class)
+    @ExceptionHandler(QuizAuthenticationException::class, AccountDeletedException::class)
     fun authenticationRequired(): ResponseEntity<ApiErrorResponse> =
         errorResponse(HttpStatus.UNAUTHORIZED, "unauthorized", "Authentication required.")
 
