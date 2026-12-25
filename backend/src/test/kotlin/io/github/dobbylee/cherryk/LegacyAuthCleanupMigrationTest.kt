@@ -184,14 +184,15 @@ class LegacyAuthCleanupMigrationTest {
 
     private fun migrate(
         postgres: PostgreSQLContainer,
-        target: String? = null,
+        // Later versions reuse the auth_sessions name for a different table.
+        target: String = "9",
     ) {
-        val configuration =
-            Flyway
-                .configure()
-                .dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
-        target?.let { configuration.target(MigrationVersion.fromVersion(it)) }
-        configuration.load().migrate()
+        Flyway
+            .configure()
+            .dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
+            .target(MigrationVersion.fromVersion(target))
+            .load()
+            .migrate()
     }
 
     private fun tableExists(

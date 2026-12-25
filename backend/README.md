@@ -11,7 +11,8 @@ pre-V4 command-line tooling was retired after the Production migration completed
 `auth_sessions`, and `verifications` tables only after checking that every legacy
 row belongs to the supported Google provider and has the exact Spring OIDC identity
 mapping. Spring continues to use `user_identities`, `spring_session`, and
-`spring_session_attributes`.
+`spring_session_attributes`. `V14__auth_sessions_and_roles.sql` later creates an
+unrelated `auth_sessions` table for device sessions that only reuses the name.
 
 `V4__bigint_identity_primary_keys.sql` preserves application rows and relationships
 while converting entity primary and foreign keys to PostgreSQL

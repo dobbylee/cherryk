@@ -1,0 +1,122 @@
+package io.github.dobbylee.cherryk.application.auth
+
+import java.time.Instant
+
+enum class LoginMethod(
+    val databaseValue: String,
+) {
+    GOOGLE("google"),
+    LOCAL("local"),
+}
+
+enum class AuthEventType(
+    val databaseValue: String,
+) {
+    SIGNED_IN("signed_in"),
+    SIGNED_OUT("signed_out"),
+    SESSION_REVOKED("session_revoked"),
+    REFRESH_REUSE_DETECTED("refresh_reuse_detected"),
+}
+
+/** How strongly a transaction holds the `users` row. */
+enum class UserRowLock {
+    /** The row must keep existing. Compatible with every lock except [DELETE]. */
+    EXISTS,
+
+    /** The transaction also updates the row. */
+    UPDATE,
+
+    /** The transaction deletes the row and waits for all of the others. */
+    DELETE,
+}
+
+/** Which user a device session belongs to. Neither value ever changes. */
+data class SessionOwner(
+    val sessionId: Long,
+    val userId: Long,
+)
+
+class StoredRefreshToken(
+    val id: Long,
+    val generation: Int,
+    val hash: ByteArray,
+    val consumedAt: Instant?,
+)
+
+/**
+ * Persistence for device sessions. Every caller locks `users` first and
+ * `auth_sessions` second; see [AuthSessionService].
+ */
+interface AuthSessionStore {
+    fun findOwnerByTokenHash(tokenHash: ByteArray): SessionOwner?
+
+    fun findOwner(sessionId: Long): SessionOwner?
+
+    /** Returns false when the user does not exist. */
+    fun lockUser(
+        userId: Long,
+        lock: UserRowLock,
+    ): Boolean
+
+    /** Returns the expiry of the locked session, or null when it is gone. */
+    fun lockSession(sessionId: Long): Instant?
+
+    fun findToken(tokenHash: ByteArray): StoredRefreshToken?
+
+    fun findActiveToken(sessionId: Long): StoredRefreshToken?
+
+    fun createSession(
+        userId: Long,
+        loginMethod: LoginMethod,
+        deviceName: DeviceName,
+        now: Instant,
+        expiresAt: Instant,
+    ): Long
+
+    fun extendSession(
+        sessionId: Long,
+        deviceName: DeviceName,
+        now: Instant,
+        expiresAt: Instant,
+    )
+
+    fun deleteSession(sessionId: Long)
+
+    fun createToken(
+        sessionId: Long,
+        generation: Int,
+        tokenHash: ByteArray,
+        now: Instant,
+    )
+
+    fun consumeToken(
+        tokenId: Long,
+        now: Instant,
+    )
+
+    fun recordUserSeen(
+        userId: Long,
+        now: Instant,
+    )
+
+    fun recordEvent(
+        userId: Long,
+        sessionId: Long,
+        type: AuthEventType,
+        now: Instant,
+    )
+
+    /** Deletes the Spring Session rows left from before the token sign-in. */
+    fun deleteSpringSessions(userId: Long)
+
+    /** Deletes the user and, through foreign keys, everything the user owns. */
+    fun deleteUser(userId: Long)
+
+    // Retention. Rows locked by a running request are skipped, never waited for.
+
+    fun deleteExpiredSessions(now: Instant): Int
+
+    fun deleteTokensConsumedUntil(limit: Instant): Int
+
+    fun deleteEventsUntil(limit: Instant): Int
+}
