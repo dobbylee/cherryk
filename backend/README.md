@@ -362,6 +362,29 @@ service uses the dedicated `cherryk-runner` system user without Docker-group acc
 `ops/cherryk-runner.sudoers` grants only the argument-free wrapper command. The
 GitHub `Production` environment accepts deployments from `main` only.
 
+The `Production` environment also requires a reviewer. A `main` push runs CI and
+publishes the image, then the `deploy` job waits until the reviewer approves it under
+**Review deployments** on the workflow run. The person who pushed may approve their
+own deployment.
+
+Vercel does not wait for this approval: it deploys the frontend as soon as `main` is
+pushed. Until the backend is approved and healthy, the new frontend runs against the
+previous backend. When a release changes both sides, finish server preparation such as
+new keys before pushing `main`, and approve the backend as soon as its image is ready.
+
+A `write-frozen` release is the exception. The approval does not replace stopping the
+runner: follow the order in "Learning classification", and approve only at the step
+that resumes the runner, after Vercel is Ready with maintenance mode off.
+
+If `main` advances while a deployment waits for approval, reject the older run. It
+holds the deployment queue, so the newer run cannot build its image, and approving it
+fails the `main` check before cutover.
+
+Rejecting the backend deployment does not roll back the frontend. To deploy the same
+commit later, re-run the failed job while `main` still points to it and approve it
+then; this path has not been rehearsed. To undo or fix the release, push a new commit
+through `preview` to `main`. Do not use Vercel Promote to Production.
+
 ## Maintenance write block
 
 Set the same protected values at the Vercel and Spring boundaries:
