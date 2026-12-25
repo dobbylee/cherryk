@@ -11,6 +11,7 @@ import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.github.dobbylee.cherryk.learning.api.*
 import io.github.dobbylee.cherryk.learning.application.*
+import io.github.dobbylee.cherryk.support.signedIn
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -23,7 +24,6 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.jdbc.core.simple.JdbcClient
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
@@ -60,11 +60,11 @@ class LearningRhythmIntegrationTest(
 
     @Test
     fun `activity uses local dates with multiple events counted once and no other users or future events`() {
-        val (id) = user()
+        val id = user()
         correction(id, "2026-09-28T23:30:00Z")
         correction(id, "2026-09-29T00:10:00Z")
         correction(id, "2026-09-30T00:10:00Z")
-        correction(user().first, "2026-09-27T12:00:00Z")
+        correction(user(), "2026-09-27T12:00:00Z")
         val service = LearningRhythmService(history, Clock.fixed(now, ZoneOffset.UTC))
         val seoul = service.read(id, "Asia/Seoul")
         assertEquals("2026-09-29", seoul.today.toString())
@@ -80,13 +80,13 @@ class LearningRhythmIntegrationTest(
 
     @Test
     fun `DST transition and fractional offsets use actual local calendar days`() {
-        val (id) = user()
+        val id = user()
         correction(id, "2026-11-01T05:30:00Z")
         correction(id, "2026-11-01T06:30:00Z")
         correction(id, "2026-11-02T05:30:00Z")
         val service = LearningRhythmService(history, Clock.fixed(Instant.parse("2026-11-02T06:00:00Z"), ZoneOffset.UTC))
         assertEquals(2, service.read(id, "America/New_York").currentStreak)
-        val (nepal) = user()
+        val nepal = user()
         correction(nepal, "2026-09-28T18:20:00Z")
         val nepalService = LearningRhythmService(history, Clock.fixed(now, ZoneOffset.UTC))
         assertTrue(nepalService.read(nepal, "Asia/Kathmandu").days.last().active)
@@ -94,7 +94,7 @@ class LearningRhythmIntegrationTest(
 
     @Test
     fun `concurrent duplicate source recording is idempotent and deletions cascade`() {
-        val (id) = user()
+        val id = user()
         val saved = correction(id)
         val pool = Executors.newFixedThreadPool(2)
         try {
@@ -117,7 +117,7 @@ class LearningRhythmIntegrationTest(
 
     @Test
     fun `only accepted quiz attempts record activity including wrong answers`() {
-        val (id) = user()
+        val id = user()
         val (quiz, choice) = quiz()
         assertIs<QuizAttemptResult.Failure>(attempts.submit(QuizAttemptInput(id, quiz, Long.MAX_VALUE)))
         assertEquals(0, count("learning_activities", id))
@@ -130,7 +130,7 @@ class LearningRhythmIntegrationTest(
 
     @Test
     fun `activity insert failure rolls back both correction and quiz attempt`() {
-        val (id) = user()
+        val id = user()
         val (quiz, choice) = quiz()
         jdbc.sql("ALTER TABLE learning_activities ADD CONSTRAINT test_activity_failure CHECK (user_id <> $id) NOT VALID").update()
         try {
@@ -146,9 +146,9 @@ class LearningRhythmIntegrationTest(
 
     @Test
     fun `endpoint requires authentication validates zone and returns only own activity`() {
-        val (id, subject) = user()
-        correction(user().first, now.minusSeconds(5).toString())
-        val login = oidcLogin().idToken { it.issuer(GOOGLE_ISSUER).subject(subject) }
+        val id = user()
+        correction(user(), now.minusSeconds(5).toString())
+        val login = signedIn(id)
         mvc.perform(get("/api/v1/learning/rhythm?timeZone=UTC")).andExpect(status().isUnauthorized)
         mvc.perform(get("/api/v1/learning/rhythm").with(login)).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("invalid_request"))
@@ -164,9 +164,9 @@ class LearningRhythmIntegrationTest(
 
     @Test
     fun `endpoint accepts the old zone name a browser reports and counts days in the current one`() {
-        val (id, subject) = user()
+        val id = user()
         correction(id, "2026-09-28T18:20:00Z")
-        val login = oidcLogin().idToken { it.issuer(GOOGLE_ISSUER).subject(subject) }
+        val login = signedIn(id)
         val responses = listOf("Asia/Calcutta", "Asia/Kolkata").map { zone ->
             mvc.perform(get("/api/v1/learning/rhythm").param("timeZone", zone).with(login))
                 .andExpect(status().isOk)
@@ -179,22 +179,22 @@ class LearningRhythmIntegrationTest(
 
     @Test
     fun `endpoint matches the shared TypeScript contract fixture`() {
-        val (id, subject) = user()
+        val id = user()
         correction(id, "2026-09-28T03:00:00Z")
         correction(id, "2026-09-29T00:10:00Z")
         val response = mvc.perform(get("/api/v1/learning/rhythm?timeZone=Asia/Seoul")
-            .with(oidcLogin().idToken { it.issuer(GOOGLE_ISSUER).subject(subject) }))
+            .with(signedIn(id)))
             .andExpect(status().isOk).andReturn().response.contentAsString
         val mapper = jacksonObjectMapper()
         val fixture = ClassPathResource("api-v1.json").inputStream.use(mapper::readTree)
         assertEquals(fixture["learningRhythmResponse"], mapper.readTree(response))
     }
 
-    private fun user(): Pair<Long, String> {
+    private fun user(): Long {
         val subject = "rhythm-${UUID.randomUUID()}"
         val user = identities.resolveOrCreate(OidcIdentityProfile(GOOGLE_ISSUER, subject, "$subject@example.com", true, "Rhythm test", null))
         userIds.add(user.id)
-        return user.id to subject
+        return user.id
     }
 
     private fun correction(id: Long, at: String = now.toString()) = corrections.persist(

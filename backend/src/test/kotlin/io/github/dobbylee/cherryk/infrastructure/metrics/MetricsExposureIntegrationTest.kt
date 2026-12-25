@@ -7,6 +7,8 @@ import io.github.dobbylee.cherryk.application.auth.OidcIdentityResolver
 import io.github.dobbylee.cherryk.application.usage.UsageFeature
 import io.github.dobbylee.cherryk.presentation.MutableGlobalLimitPolicy
 import io.github.dobbylee.cherryk.presentation.UsageProtectionEndpointTestConfiguration
+import io.github.dobbylee.cherryk.support.csrf
+import io.github.dobbylee.cherryk.support.signedIn
 import io.micrometer.core.instrument.MeterRegistry
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -16,8 +18,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -56,14 +56,14 @@ class MetricsExposureIntegrationTest(
 
     @Test
     fun `counts each usage rejection reason once without exposing learner data`() {
-        val subject = createUser()
+        val userId = createUser()
         val before = scrape()
         // Registered before any rejection so the first one is visible to rate queries.
         REASONS.forEach { reason -> rejections(before, reason) }
 
-        mockMvc.perform(correction(subject)).andExpect(status().isOk)
-        mockMvc.perform(correction(subject)).andExpect(status().isTooManyRequests)
-        mockMvc.perform(correction(subject)).andExpect(status().isTooManyRequests)
+        mockMvc.perform(correction(userId)).andExpect(status().isOk)
+        mockMvc.perform(correction(userId)).andExpect(status().isTooManyRequests)
+        mockMvc.perform(correction(userId)).andExpect(status().isTooManyRequests)
         globalLimits.limits[UsageFeature.CORRECTION] = 0
         mockMvc
             .perform(correction(createUser()))
@@ -83,7 +83,7 @@ class MetricsExposureIntegrationTest(
         listOf("http_client_requests", "spring_security_").forEach { name ->
             assertFalse(after.contains(name), name)
         }
-        listOf(LEARNER_TEXT, subject, LEARNER_EMAIL).forEach { secret ->
+        listOf(LEARNER_TEXT, SUBJECT, LEARNER_EMAIL).forEach { secret ->
             assertFalse(after.contains(secret), "metrics must not contain request or account data")
         }
     }
@@ -93,24 +93,22 @@ class MetricsExposureIntegrationTest(
         mockMvc.perform(get("/actuator/health")).andExpect(status().isOk)
         listOf("/actuator/prometheus", "/actuator/metrics", "/metrics").forEach { path ->
             mockMvc.perform(get(path)).andExpect(status().isUnauthorized)
-            mockMvc.perform(get(path).with(user("metrics-reader"))).andExpect(status().isNotFound)
+            mockMvc.perform(get(path).with(signedIn(createUser()))).andExpect(status().isNotFound)
         }
     }
 
-    private fun createUser(): String {
-        val subject = "metrics-${UUID.randomUUID()}"
-        identityResolver.resolveOrCreate(
-            OidcIdentityProfile(
-                issuer = GOOGLE_ISSUER,
-                subject = subject,
-                email = null,
-                emailVerified = false,
-                displayName = "Metrics learner",
-                image = null,
-            ),
-        )
-        return subject
-    }
+    private fun createUser(): Long =
+        identityResolver
+            .resolveOrCreate(
+                OidcIdentityProfile(
+                    issuer = GOOGLE_ISSUER,
+                    subject = "$SUBJECT${UUID.randomUUID()}",
+                    email = "${UUID.randomUUID()}$LEARNER_EMAIL",
+                    emailVerified = true,
+                    displayName = "Metrics learner",
+                    image = null,
+                ),
+            ).id
 
     private fun scrape(): String {
         val response =
@@ -130,23 +128,15 @@ class MetricsExposureIntegrationTest(
         return metrics.lineSequence().single { it.startsWith(series) }.removePrefix(series).toDouble()
     }
 
-    private fun correction(subject: String) =
+    private fun correction(userId: Long) =
         post("/api/v1/corrections")
             .contentType(MediaType.APPLICATION_JSON)
             .content("""{"text":"$LEARNER_TEXT","inputType":"text","level":"beginner","correctionStyle":"minimal"}""")
-            .with(user(subject))
+            .with(signedIn(userId))
             .with(csrf())
-
-    private fun user(subject: String) =
-        oidcLogin().idToken { token ->
-            token
-                .issuer(GOOGLE_ISSUER)
-                .subject(subject)
-                .claim("email", LEARNER_EMAIL)
-                .claim("email_verified", true)
-        }
 }
 
 private const val LEARNER_TEXT = "저는 학교에 공부했어요."
+private const val SUBJECT = "metrics-subject-"
 private const val LEARNER_EMAIL = "metrics-learner@example.com"
 private val REASONS = listOf("rate_limited", "daily_limit_reached", "usage_capacity_reached")

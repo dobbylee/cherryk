@@ -84,16 +84,17 @@ class SentryErrorTracking(
     // Starts before the web server and stops after it, so failures while draining are still sent.
     override fun getPhase(): Int = Int.MIN_VALUE
 
+    /** [request] is null for work that no request started, such as a scheduled job. */
     internal fun report(
         exception: Throwable,
-        request: FailedRequest,
+        request: FailedRequest? = null,
     ) {
         if (!running) {
             return
         }
         try {
             val event = SentryEvent(exception).apply { level = SentryLevel.ERROR }
-            Sentry.captureEvent(event, Hint().apply { set(FAILED_REQUEST_HINT, request) })
+            Sentry.captureEvent(event, Hint().apply { request?.let { set(FAILED_REQUEST_HINT, it) } })
         } catch (failure: Throwable) {
             // Including errors: this must not replace the original failure of the request.
             logger.warn("Error tracking failed ({}).", failure.javaClass.simpleName)

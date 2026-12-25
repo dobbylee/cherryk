@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.infrastructure.security
 import io.github.dobbylee.cherryk.application.auth.OidcIdentityException
 import io.github.dobbylee.cherryk.application.auth.OidcIdentityProfile
 import io.github.dobbylee.cherryk.application.auth.OidcIdentityResolver
+import org.springframework.security.authentication.AuthenticationServiceException
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService
@@ -38,6 +39,8 @@ class ProvisioningOidcUserService(
                     error.message,
                     error,
                 )
+            } catch (error: RuntimeException) {
+                throw AuthenticationServiceException("The learner account could not be read or stored.", error)
             }
 
         return ProvisionedOidcUser(

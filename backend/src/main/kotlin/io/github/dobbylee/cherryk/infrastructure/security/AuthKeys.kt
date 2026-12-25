@@ -1,5 +1,6 @@
 package io.github.dobbylee.cherryk.infrastructure.security
 
+import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -57,6 +58,12 @@ class AuthKeys private constructor(
                 "CHERRYK_AUTH_KEYS names must be unique."
             }
             return AuthKeys(secrets)
+        }
+
+        /** Keys that last until the process stops. Only for local development. */
+        fun generate(): AuthKeys {
+            val secret = ByteArray(SECRET_BYTES).also(SecureRandom()::nextBytes)
+            return AuthKeys(listOf(NamedSecret("local", secret)))
         }
 
         private fun decode(value: String): ByteArray? =

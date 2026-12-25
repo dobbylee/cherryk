@@ -19,6 +19,9 @@ import io.github.dobbylee.cherryk.presentation.ocr.ControllableOcrProvider
 import io.github.dobbylee.cherryk.presentation.ocr.OCR_IMAGE_FIELD_NAME
 import io.github.dobbylee.cherryk.support.SentryCollector
 import io.github.dobbylee.cherryk.support.SentryEnvelopeText
+import io.github.dobbylee.cherryk.support.csrf
+import io.github.dobbylee.cherryk.support.grantAdmin
+import io.github.dobbylee.cherryk.support.signedIn
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -29,9 +32,8 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.mock.web.MockMultipartFile
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
@@ -52,7 +54,6 @@ import kotlin.test.assertFalse
 /** Exercises the real controllers and handlers that turn exceptions into responses. */
 @SpringBootTest(
     properties = [
-        "cherryk.security.admin-emails=$EMAIL",
         "cherryk.usage.daily-limits.correction=1",
         "cherryk.usage.rate-limits-per-minute.correction=2",
     ],
@@ -66,6 +67,7 @@ class ServerErrorReportingIntegrationTest(
     @Autowired private val ocrProvider: ControllableOcrProvider,
     @Autowired private val globalLimits: MutableGlobalLimitPolicy,
     @Autowired private val errorTracking: SentryErrorTracking,
+    @Autowired private val jdbcClient: JdbcClient,
 ) : PostgreSqlIntegrationTest() {
     @BeforeEach
     fun reset() {
@@ -114,7 +116,7 @@ class ServerErrorReportingIntegrationTest(
         )
 
         assertReported(
-            get("/api/v1/quizzes/recommend").param("tags", "word_choice").with(user(createUser())),
+            get("/api/v1/quizzes/recommend").param("tags", "word_choice").with(signedIn(createUser())),
             500,
             "/api/v1/quizzes/recommend",
             null,
@@ -122,7 +124,7 @@ class ServerErrorReportingIntegrationTest(
         )
 
         assertReported(
-            generateDrafts(createUser()),
+            generateDrafts(createAdmin()),
             502,
             "/api/v1/admin/quizzes/generate-drafts",
             "invalid_ai_output",
@@ -130,7 +132,7 @@ class ServerErrorReportingIntegrationTest(
         )
 
         assertReported(
-            get("/api/v1/learning/rhythm").param("timeZone", "Asia/Seoul").with(user(createUser())),
+            get("/api/v1/learning/rhythm").param("timeZone", "Asia/Seoul").with(signedIn(createUser())),
             500,
             "/api/v1/learning/rhythm",
             null,
@@ -140,25 +142,25 @@ class ServerErrorReportingIntegrationTest(
 
     @Test
     fun `sends nothing for successful and rejected requests`() {
-        val subject = createUser()
-        mockMvc.perform(correction(subject)).andExpect(status().isOk)
-        repeat(2) { mockMvc.perform(correction(subject)).andExpect(status().isTooManyRequests) }
+        val userId = createAdmin()
+        mockMvc.perform(correction(userId)).andExpect(status().isOk)
+        repeat(2) { mockMvc.perform(correction(userId)).andExpect(status().isTooManyRequests) }
         mockMvc.perform(get("/api/v1/learning/rhythm")).andExpect(status().isUnauthorized)
         mockMvc
-            .perform(post("/api/v1/corrections").content(TEXT).with(user(subject)).with(csrf()))
+            .perform(post("/api/v1/corrections").content(TEXT).with(signedIn(userId)).with(csrf()))
             .andExpect(status().isBadRequest)
         mockMvc
-            .perform(patch("/api/v1/admin/quizzes/987654321").contentType(MediaType.APPLICATION_JSON).content("{}").with(user(subject)))
+            .perform(patch("/api/v1/admin/quizzes/987654321").contentType(MediaType.APPLICATION_JSON).content("{}").with(signedIn(userId)))
             .andExpect(status().isForbidden)
         mockMvc
             .perform(
                 patch("/api/v1/admin/quizzes/987654321")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"status":"approved"}""")
-                    .with(user(subject))
+                    .with(signedIn(userId))
                     .with(csrf()),
             ).andExpect(status().isNotFound)
-        mockMvc.perform(get("/missing").with(user(subject))).andExpect(status().isNotFound)
+        mockMvc.perform(get("/missing").with(signedIn(userId))).andExpect(status().isNotFound)
 
         assertEquals(emptyList(), collector.drain())
     }
@@ -187,49 +189,40 @@ class ServerErrorReportingIntegrationTest(
         errorTracking.start()
     }
 
-    private fun createUser(): String {
-        val subject = "$SUBJECT_PREFIX${UUID.randomUUID()}"
-        identityResolver.resolveOrCreate(
-            OidcIdentityProfile(
-                issuer = GOOGLE_ISSUER,
-                subject = subject,
-                email = null,
-                emailVerified = false,
-                displayName = "Learner",
-                image = null,
-            ),
-        )
-        return subject
-    }
+    private fun createUser(): Long =
+        identityResolver
+            .resolveOrCreate(
+                OidcIdentityProfile(
+                    issuer = GOOGLE_ISSUER,
+                    subject = "$SUBJECT_PREFIX${UUID.randomUUID()}",
+                    email = "${UUID.randomUUID()}$EMAIL",
+                    emailVerified = true,
+                    displayName = "Learner",
+                    image = null,
+                ),
+            ).id
 
-    private fun correction(subject: String) =
+    private fun createAdmin(): Long = createUser().also(jdbcClient::grantAdmin)
+
+    private fun correction(userId: Long) =
         post("/api/v1/corrections")
             .contentType(MediaType.APPLICATION_JSON)
             .content("""{"text":"$TEXT","inputType":"text","level":"beginner","correctionStyle":"minimal"}""")
-            .with(user(subject))
+            .with(signedIn(userId))
             .with(csrf())
 
-    private fun ocr(subject: String) =
+    private fun ocr(userId: Long) =
         multipart("/api/v1/ocr/extract")
             .file(MockMultipartFile(OCR_IMAGE_FIELD_NAME, "writing.jpg", MediaType.IMAGE_JPEG_VALUE, jpeg()))
-            .with(user(subject))
+            .with(signedIn(userId))
             .with(csrf())
 
-    private fun generateDrafts(subject: String) =
+    private fun generateDrafts(userId: Long) =
         post("/api/v1/admin/quizzes/generate-drafts")
             .contentType(MediaType.APPLICATION_JSON)
             .content("""{"tag":"particle_object","difficulty":"beginner","count":1,"instruction":"$TEXT"}""")
-            .with(user(subject))
+            .with(signedIn(userId))
             .with(csrf())
-
-    private fun user(subject: String) =
-        oidcLogin().idToken { token ->
-            token
-                .issuer(GOOGLE_ISSUER)
-                .subject(subject)
-                .claim("email", EMAIL)
-                .claim("email_verified", true)
-        }
 
     private fun jpeg(): ByteArray {
         val output = ByteArrayOutputStream()

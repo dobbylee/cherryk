@@ -3,28 +3,23 @@ package io.github.dobbylee.cherryk.infrastructure.security
 import io.github.dobbylee.cherryk.application.auth.GOOGLE_ISSUER
 import io.github.dobbylee.cherryk.application.auth.OidcIdentityProfile
 import io.github.dobbylee.cherryk.application.auth.OidcIdentityResolver
+import io.github.dobbylee.cherryk.application.auth.SignInIdentity
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
-import org.springframework.security.core.context.SecurityContextHolder
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken
-import org.springframework.security.oauth2.core.oidc.OidcIdToken
-import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository
+import org.springframework.security.core.AuthenticationException
+import org.springframework.security.web.authentication.AuthenticationFailureHandler
 import org.springframework.web.filter.OncePerRequestFilter
-import java.time.Clock
-import java.time.temporal.ChronoUnit
 
 class LocalAuthenticationFilter(
     private val enabled: Boolean,
     private val identityResolver: OidcIdentityResolver,
+    private val deviceSignIn: DeviceSignIn,
+    private val failureHandler: AuthenticationFailureHandler,
     private val email: String,
     private val displayName: String,
-    private val clock: Clock = Clock.systemUTC(),
 ) : OncePerRequestFilter() {
-    private val securityContextRepository = HttpSessionSecurityContextRepository()
-
     override fun shouldNotFilter(request: HttpServletRequest): Boolean =
         request.method != "GET" || request.requestURI != LOCAL_LOGIN_PATH
 
@@ -49,41 +44,16 @@ class LocalAuthenticationFilter(
                     image = null,
                 ),
             )
-        val issuedAt = clock.instant()
-        val idToken =
-            OidcIdToken(
-                LOCAL_ID_TOKEN,
-                issuedAt,
-                issuedAt.plus(1, ChronoUnit.DAYS),
-                mapOf(
-                    "iss" to GOOGLE_ISSUER,
-                    "sub" to LOCAL_SUBJECT,
-                    "email" to email,
-                    "email_verified" to true,
-                    "name" to displayName,
-                ),
-            )
-        val oidcUser = DefaultOidcUser(emptyList(), idToken, "sub")
-        val principal = ProvisionedOidcUser(applicationUser, oidcUser)
-        val authentication =
-            OAuth2AuthenticationToken(
-                principal,
-                principal.authorities,
-                LOCAL_REGISTRATION_ID,
-            )
-
-        request.getSession(false)?.invalidate()
-        val context = SecurityContextHolder.createEmptyContext()
-        context.authentication = authentication
-        SecurityContextHolder.setContext(context)
-        securityContextRepository.saveContext(context, request, response)
-        response.sendRedirect("/")
+        try {
+            // The stored profile looks like a verified Google account, so the identity must not.
+            deviceSignIn.complete(request, response, applicationUser.id, SignInIdentity.Local)
+        } catch (exception: AuthenticationException) {
+            failureHandler.onAuthenticationFailure(request, response, exception)
+        }
     }
 
     companion object {
         const val LOCAL_LOGIN_PATH = "/api/auth/login/local"
-        const val LOCAL_REGISTRATION_ID = "local"
         private const val LOCAL_SUBJECT = "cherryk-local-development"
-        private const val LOCAL_ID_TOKEN = "cherryk-local-development-token"
     }
 }

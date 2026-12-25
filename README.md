@@ -37,7 +37,7 @@ Google 계정으로 로그인한 뒤 한국어 문장을 쓰면,
 - CLOVA OCR 기반 손글씨 초안 추출 및 편집 확인
 - 승인된 문법·어휘 객관식 문제와 선택 직후 피드백
 - 학습 이력과 태그 기반 문제 추천·진행 상황 기록
-- Google OIDC 로그인과 PostgreSQL 기반 세션
+- Google OIDC 로그인과 PostgreSQL 기반 기기별 로그인
 - 운영자용 AI 문제 초안 생성, 수정, 승인·거절 워크플로
 - 모바일 우선 반응형 화면, 개인정보처리방침·이용약관, Vercel Analytics
 
@@ -47,9 +47,9 @@ Google 계정으로 로그인한 뒤 한국어 문장을 쓰면,
 | -------------- | ------------------------------------------------------------------------- |
 | Frontend       | Next.js 16, React 19, TypeScript 6, Tailwind CSS 4                        |
 | Backend        | Kotlin 2.3, Spring Boot 4.1, Java 25                                      |
-| Database       | PostgreSQL 18.6, Flyway, JPA, Spring Session JDBC                         |
+| Database       | PostgreSQL 18.6, Flyway, JPA                                              |
 | AI/OCR         | OpenAI Responses API, NAVER Cloud CLOVA OCR                               |
-| Authentication | Google OIDC, Spring Security, CSRF-protected sessions                     |
+| Authentication | Google OIDC, Spring Security, rotating refresh tokens                     |
 | Infrastructure | Vercel, OCI, Docker Compose, Nginx                                        |
 | Testing        | Vitest, JUnit 5, Testcontainers                                           |
 | CI/CD          | GitHub Actions, immutable ARM64 images, exact-SHA deployment verification |

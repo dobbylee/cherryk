@@ -67,6 +67,8 @@ cherryk:
     bypass-token: ${CHERRYK_MAINTENANCE_BYPASS_TOKEN:}
   security:
     admin-emails: ${ADMIN_EMAILS:}
+    # Required except for local login. See "Authentication keys" in README.md.
+    auth-keys: ${CHERRYK_AUTH_KEYS:}
     secure-cookies: ${SESSION_COOKIE_SECURE:true}
     local-login-enabled: ${CHERRYK_LOCAL_LOGIN_ENABLED:false}
     local-login-email: ${CHERRYK_LOCAL_LOGIN_EMAIL:local@cherryk.invalid}

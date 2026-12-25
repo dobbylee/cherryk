@@ -9,6 +9,8 @@ import io.github.dobbylee.cherryk.application.ocr.OcrImage
 import io.github.dobbylee.cherryk.application.ocr.OcrProvider
 import io.github.dobbylee.cherryk.application.ocr.OcrProviderException
 import io.github.dobbylee.cherryk.application.ocr.OcrResult
+import io.github.dobbylee.cherryk.support.csrf
+import io.github.dobbylee.cherryk.support.signedIn
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -24,8 +26,6 @@ import org.springframework.core.annotation.Order
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
@@ -59,10 +59,10 @@ class OcrEndpointIntegrationTest(
 
     @Test
     fun `authenticated multipart request returns the frozen OCR contract`() {
-        val subject = createUser()
+        val userId = createUser()
 
         mockMvc
-            .perform(ocrRequest(subject))
+            .perform(ocrRequest(userId))
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.extractedText").value("저는 학교에서 공부했어요."))
@@ -83,7 +83,7 @@ class OcrEndpointIntegrationTest(
             .perform(
                 multipart(OCR_PATH)
                     .file(validImage())
-                    .with(oidcUser("unresolved-subject")),
+                    .with(signedIn(createUser())),
             ).andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("forbidden"))
 
@@ -91,28 +91,13 @@ class OcrEndpointIntegrationTest(
     }
 
     @Test
-    fun `an authenticated principal without an application identity is unauthorized`() {
-        mockMvc
-            .perform(
-                multipart(OCR_PATH)
-                    .file(validImage())
-                    .with(oidcUser("missing-${UUID.randomUUID()}"))
-                    .with(csrf()),
-            ).andExpect(status().isUnauthorized)
-            .andExpect(jsonPath("$.error.code").value("unauthorized"))
-            .andExpect(jsonPath("$.error.message").value("Authentication required."))
-
-        assertEquals(0, provider.callCount)
-    }
-
-    @Test
     fun `missing malformed and oversized images preserve public errors`() {
-        val subject = createUser()
+        val userId = createUser()
 
         mockMvc
             .perform(
                 multipart(OCR_PATH)
-                    .with(oidcUser(subject))
+                    .with(signedIn(userId))
                     .with(csrf()),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("invalid_image"))
@@ -123,7 +108,7 @@ class OcrEndpointIntegrationTest(
                 post(OCR_PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{}")
-                    .with(oidcUser(subject))
+                    .with(signedIn(userId))
                     .with(csrf()),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("invalid_request"))
@@ -139,7 +124,7 @@ class OcrEndpointIntegrationTest(
                             MediaType.IMAGE_JPEG_VALUE,
                             ByteArray(MAX_OCR_IMAGE_BYTES + 1),
                         ),
-                    ).with(oidcUser(subject))
+                    ).with(signedIn(userId))
                     .with(csrf()),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("invalid_image"))
@@ -150,11 +135,11 @@ class OcrEndpointIntegrationTest(
 
     @Test
     fun `daily limit rejects a second request before the provider call`() {
-        val subject = createUser()
+        val userId = createUser()
 
-        mockMvc.perform(ocrRequest(subject)).andExpect(status().isOk)
+        mockMvc.perform(ocrRequest(userId)).andExpect(status().isOk)
         mockMvc
-            .perform(ocrRequest(subject))
+            .perform(ocrRequest(userId))
             .andExpect(status().isTooManyRequests)
             .andExpect(jsonPath("$.error.code").value("daily_limit_reached"))
             .andExpect(
@@ -167,7 +152,7 @@ class OcrEndpointIntegrationTest(
 
     @Test
     fun `provider failure is hidden and releases the usage reservation`() {
-        val subject = createUser()
+        val userId = createUser()
         provider.failure =
             OcrProviderException(
                 code = "timeout",
@@ -176,36 +161,34 @@ class OcrEndpointIntegrationTest(
             )
 
         mockMvc
-            .perform(ocrRequest(subject))
+            .perform(ocrRequest(userId))
             .andExpect(status().isInternalServerError)
             .andExpect(jsonPath("$.error.code").value("server_error"))
             .andExpect(jsonPath("$.error.message").value("OCR is unavailable."))
 
         provider.failure = null
 
-        mockMvc.perform(ocrRequest(subject)).andExpect(status().isOk)
+        mockMvc.perform(ocrRequest(userId)).andExpect(status().isOk)
         assertEquals(2, provider.callCount)
     }
 
-    private fun createUser(): String {
-        val subject = "ocr-${UUID.randomUUID()}"
-        identityResolver.resolveOrCreate(
-            OidcIdentityProfile(
-                issuer = GOOGLE_ISSUER,
-                subject = subject,
-                email = null,
-                emailVerified = false,
-                displayName = "OCR learner",
-                image = null,
-            ),
-        )
-        return subject
-    }
+    private fun createUser(): Long =
+        identityResolver
+            .resolveOrCreate(
+                OidcIdentityProfile(
+                    issuer = GOOGLE_ISSUER,
+                    subject = "ocr-${UUID.randomUUID()}",
+                    email = null,
+                    emailVerified = false,
+                    displayName = "OCR learner",
+                    image = null,
+                ),
+            ).id
 
-    private fun ocrRequest(subject: String) =
+    private fun ocrRequest(userId: Long) =
         multipart(OCR_PATH)
             .file(validImage())
-            .with(oidcUser(subject))
+            .with(signedIn(userId))
             .with(csrf())
 
     private fun validImage() =
@@ -215,15 +198,6 @@ class OcrEndpointIntegrationTest(
             MediaType.IMAGE_JPEG_VALUE,
             createJpeg(),
         )
-
-    private fun oidcUser(subject: String) =
-        oidcLogin().idToken { token ->
-            token
-                .issuer(GOOGLE_ISSUER)
-                .subject(subject)
-                .claim("email", "learner@example.com")
-                .claim("email_verified", true)
-    }
 }
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)

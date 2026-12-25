@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.presentation.account
 
 import io.github.dobbylee.cherryk.application.account.AccountProfile
+import io.github.dobbylee.cherryk.application.auth.SignedInPrincipal
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import tools.jackson.databind.JsonNode
 
@@ -68,7 +69,7 @@ data class OnboardingResponse(
     val user: AccountUserResponse,
 )
 
-/** The `me` user once the sign-in switch adds the account fields to it. */
+/** The user in both the `me` and the onboarding response. */
 data class AccountUserResponse(
     val id: String,
     val displayName: String?,
@@ -84,6 +85,15 @@ data class AccountUserResponse(
                 level = profile.level.databaseValue,
                 timeZone = profile.timeZone,
                 onboardingRequired = profile.onboardingRequired,
+            )
+
+        fun from(principal: SignedInPrincipal) =
+            AccountUserResponse(
+                id = principal.applicationUser.id.toString(),
+                displayName = principal.applicationUser.displayName,
+                level = principal.applicationUser.level.databaseValue,
+                timeZone = principal.timeZone,
+                onboardingRequired = !principal.ageConfirmed,
             )
     }
 }

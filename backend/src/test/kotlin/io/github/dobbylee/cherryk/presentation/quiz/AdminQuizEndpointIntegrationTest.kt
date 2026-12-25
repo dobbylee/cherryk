@@ -1,7 +1,6 @@
 package io.github.dobbylee.cherryk.presentation.quiz
 
 import io.github.dobbylee.cherryk.PostgreSqlIntegrationTest
-import io.github.dobbylee.cherryk.application.auth.GOOGLE_ISSUER
 import io.github.dobbylee.cherryk.application.quiz.QuizCommandResult
 import io.github.dobbylee.cherryk.application.quiz.QuizCommandStore
 import io.github.dobbylee.cherryk.application.quiz.QuizCommandService
@@ -20,6 +19,9 @@ import io.github.dobbylee.cherryk.domain.quiz.classifyNewQuiz
 import io.github.dobbylee.cherryk.domain.quiz.normalizeLearningTarget
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.github.dobbylee.cherryk.infrastructure.persistence.jpa.JpaQuizCommandStore
+import io.github.dobbylee.cherryk.support.csrf
+import io.github.dobbylee.cherryk.support.grantAdmin
+import io.github.dobbylee.cherryk.support.signedIn
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -33,8 +35,6 @@ import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.simple.JdbcClient
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -50,7 +50,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-@SpringBootTest(properties = ["cherryk.security.admin-emails=admin@example.com"])
+@SpringBootTest
 @AutoConfigureMockMvc
 @Import(AdminQuizEndpointTestConfiguration::class)
 class AdminQuizEndpointIntegrationTest(
@@ -61,6 +61,8 @@ class AdminQuizEndpointIntegrationTest(
     @Autowired private val jdbcClient: JdbcClient,
 ) : PostgreSqlIntegrationTest() {
     private val objectMapper = jacksonObjectMapper()
+    private val learnerId = createUser()
+    private val adminId = createUser().also(jdbcClient::grantAdmin)
 
     @BeforeEach
     fun resetProvider() {
@@ -108,7 +110,7 @@ class AdminQuizEndpointIntegrationTest(
                               "instruction": "  Use food vocabulary.  "
                             }
                             """.trimIndent(),
-                        ).with(adminUser())
+                        ).with(signedIn(adminId))
                         .with(csrf()),
                 ).andExpect(status().isOk)
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -173,7 +175,7 @@ class AdminQuizEndpointIntegrationTest(
                           "count": 1
                         }
                         """.trimIndent(),
-                    ).with(adminUser())
+                    ).with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.drafts[0].quizType").value("vocabulary"))
@@ -207,7 +209,7 @@ class AdminQuizEndpointIntegrationTest(
             mockMvc
                 .perform(
                     delete("$ADMIN_QUIZ_PATH/${firstIds.first()}")
-                        .with(adminUser())
+                        .with(signedIn(adminId))
                         .with(csrf()),
                 ).andExpect(status().isOk)
 
@@ -256,7 +258,7 @@ class AdminQuizEndpointIntegrationTest(
                 post(GENERATE_PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(validGenerateRequest())
-                    .with(adminUser(email = "learner@example.com"))
+                    .with(signedIn(learnerId))
                     .with(csrf()),
             ).andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("forbidden"))
@@ -266,7 +268,7 @@ class AdminQuizEndpointIntegrationTest(
                 post(GENERATE_PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(validGenerateRequest())
-                    .with(adminUser()),
+                    .with(signedIn(adminId)),
             ).andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("forbidden"))
 
@@ -281,7 +283,7 @@ class AdminQuizEndpointIntegrationTest(
             .andExpect(jsonPath("$.error.code").value("unauthorized"))
 
         mockMvc
-            .perform(get(TAG_COUNTS_PATH).with(adminUser(email = "learner@example.com")))
+            .perform(get(TAG_COUNTS_PATH).with(signedIn(learnerId)))
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("forbidden"))
     }
@@ -306,7 +308,7 @@ class AdminQuizEndpointIntegrationTest(
 
         val response =
             mockMvc
-                .perform(get(TAG_COUNTS_PATH).with(adminUser()))
+                .perform(get(TAG_COUNTS_PATH).with(signedIn(adminId)))
                 .andExpect(status().isOk)
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andReturn()
@@ -337,7 +339,7 @@ class AdminQuizEndpointIntegrationTest(
                 post(GENERATE_PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{")
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.message").value("Request body must be JSON."))
@@ -347,7 +349,7 @@ class AdminQuizEndpointIntegrationTest(
                 post(GENERATE_PATH)
                     .contentType(MediaType.TEXT_PLAIN)
                     .content(validGenerateRequest())
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.message").value("Request body must be JSON."))
@@ -375,7 +377,7 @@ class AdminQuizEndpointIntegrationTest(
                     post(GENERATE_PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request)
-                        .with(adminUser())
+                        .with(signedIn(adminId))
                         .with(csrf()),
                 ).andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.error.code").value("invalid_request"))
@@ -387,7 +389,7 @@ class AdminQuizEndpointIntegrationTest(
                 patch("$ADMIN_QUIZ_PATH/not-an-id")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"status":"approved"}""")
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.message").value("Quiz id is invalid."))
@@ -407,7 +409,7 @@ class AdminQuizEndpointIntegrationTest(
                     patch("$ADMIN_QUIZ_PATH/1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request)
-                        .with(adminUser())
+                        .with(signedIn(adminId))
                         .with(csrf()),
                 ).andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.error.message").value("Quiz update request is invalid."))
@@ -609,7 +611,7 @@ class AdminQuizEndpointIntegrationTest(
                 patch("$ADMIN_QUIZ_PATH/$draftId")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(validUpdateRequest(status = "approved"))
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.quiz.id").value(draftId.toString()))
@@ -629,7 +631,7 @@ class AdminQuizEndpointIntegrationTest(
                 patch("$ADMIN_QUIZ_PATH/$draftId")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"sentenceKo":"바뀌면 안 돼요."}""")
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isConflict)
             .andExpect(jsonPath("$.error.code").value("quiz_not_editable"))
@@ -637,7 +639,7 @@ class AdminQuizEndpointIntegrationTest(
         mockMvc
             .perform(
                 delete("$ADMIN_QUIZ_PATH/$draftId")
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("quiz_not_found"))
@@ -650,7 +652,7 @@ class AdminQuizEndpointIntegrationTest(
         mockMvc
             .perform(
                 delete("$ADMIN_QUIZ_PATH/$draftId")
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.deletedQuizId").value(draftId.toString()))
@@ -664,7 +666,7 @@ class AdminQuizEndpointIntegrationTest(
                 patch("$ADMIN_QUIZ_PATH/$draftId")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(validUpdateRequest(status = "approved"))
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isConflict)
             .andExpect(jsonPath("$.error.code").value("quiz_not_editable"))
@@ -672,7 +674,7 @@ class AdminQuizEndpointIntegrationTest(
         mockMvc
             .perform(
                 delete("$ADMIN_QUIZ_PATH/$draftId?reason=other")
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("quiz_not_found"))
@@ -689,7 +691,7 @@ class AdminQuizEndpointIntegrationTest(
             mockMvc
                 .perform(
                     delete("$ADMIN_QUIZ_PATH/$draftId?reason=${reason.databaseValue}")
-                        .with(adminUser())
+                        .with(signedIn(adminId))
                         .with(csrf()),
                 ).andExpect(status().isOk)
                 .andExpect(jsonPath("$.deletedQuizId").value(draftId.toString()))
@@ -710,7 +712,7 @@ class AdminQuizEndpointIntegrationTest(
                 .perform(
                     delete("$ADMIN_QUIZ_PATH/$draftId")
                         .param("reason", reason)
-                        .with(adminUser())
+                        .with(signedIn(adminId))
                         .with(csrf()),
                 ).andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.error.code").value("invalid_request"))
@@ -720,7 +722,7 @@ class AdminQuizEndpointIntegrationTest(
             .perform(
                 delete("$ADMIN_QUIZ_PATH/$draftId")
                     .param("reason", "wrong_answer", "other")
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("invalid_request"))
@@ -737,13 +739,13 @@ class AdminQuizEndpointIntegrationTest(
         mockMvc
             .perform(
                 delete("$ADMIN_QUIZ_PATH/$draftId?reason=unnatural")
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isOk)
 
         val response =
             mockMvc
-                .perform(get(TAG_COUNTS_PATH).with(adminUser()))
+                .perform(get(TAG_COUNTS_PATH).with(signedIn(adminId)))
                 .andExpect(status().isOk)
                 .andReturn()
                 .response
@@ -776,7 +778,7 @@ class AdminQuizEndpointIntegrationTest(
                 patch("$ADMIN_QUIZ_PATH/${revision.quizId}")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(updateRequestFor(duplicateContent, status = "approved"))
-                    .with(adminUser())
+                    .with(signedIn(adminId))
                     .with(csrf()),
             ).andExpect(status().isConflict)
             .andExpect(jsonPath("$.error.code").value("quiz_duplicate"))
@@ -809,7 +811,7 @@ class AdminQuizEndpointIntegrationTest(
                                         "count" to 1,
                                     ).toMap(),
                                 ),
-                            ).with(adminUser())
+                            ).with(signedIn(adminId))
                             .with(csrf()),
                     ).andExpect(status().isOk)
                     .andExpect(jsonPath("$.drafts[0].tag").value(tag))
@@ -876,7 +878,7 @@ class AdminQuizEndpointIntegrationTest(
         val listed = mutableListOf<Long>()
         var cursor: String? = null
         do {
-            val request = get(UNCLASSIFIED_PATH).param("limit", "1").with(adminUser())
+            val request = get(UNCLASSIFIED_PATH).param("limit", "1").with(signedIn(adminId))
             cursor?.let { request.param("cursor", it) }
             val body =
                 mockMvc
@@ -939,7 +941,7 @@ class AdminQuizEndpointIntegrationTest(
             .andExpect(status().isNotFound)
         listOf("limit=0", "limit=51", "limit=x", "cursor=%25", "cursor=bm9wZQ").forEach { query ->
             mockMvc
-                .perform(get(java.net.URI.create("$UNCLASSIFIED_PATH?$query")).with(adminUser()))
+                .perform(get(java.net.URI.create("$UNCLASSIFIED_PATH?$query")).with(signedIn(adminId)))
                 .andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.error.code").value("invalid_request"))
         }
@@ -956,13 +958,13 @@ class AdminQuizEndpointIntegrationTest(
 
         mockMvc.perform(get(UNCLASSIFIED_PATH)).andExpect(status().isUnauthorized)
         mockMvc
-            .perform(get(UNCLASSIFIED_PATH).with(adminUser(email = "learner@example.com")))
+            .perform(get(UNCLASSIFIED_PATH).with(signedIn(learnerId)))
             .andExpect(status().isForbidden)
         mockMvc.perform(fill().with(csrf())).andExpect(status().isUnauthorized)
         mockMvc
-            .perform(fill().with(adminUser(email = "learner@example.com")).with(csrf()))
+            .perform(fill().with(signedIn(learnerId)).with(csrf()))
             .andExpect(status().isForbidden)
-        mockMvc.perform(fill().with(adminUser())).andExpect(status().isForbidden)
+        mockMvc.perform(fill().with(signedIn(adminId))).andExpect(status().isForbidden)
 
         assertEquals(
             listOf("verb_conjugation", "verb_endings", null, null),
@@ -997,7 +999,7 @@ class AdminQuizEndpointIntegrationTest(
         patch("$ADMIN_QUIZ_PATH/$id$suffix")
             .contentType(MediaType.APPLICATION_JSON)
             .content(body)
-            .with(adminUser())
+            .with(signedIn(adminId))
             .with(csrf()),
     )
 
@@ -1028,7 +1030,7 @@ class AdminQuizEndpointIntegrationTest(
         post(GENERATE_PATH)
             .contentType(MediaType.APPLICATION_JSON)
             .content(validGenerateRequest(count))
-            .with(adminUser())
+            .with(signedIn(adminId))
             .with(csrf())
 
     private fun vocabularyGenerateRequest(count: Int) =
@@ -1043,7 +1045,7 @@ class AdminQuizEndpointIntegrationTest(
                   "count": $count
                 }
                 """.trimIndent(),
-            ).with(adminUser())
+            ).with(signedIn(adminId))
             .with(csrf())
 
     private fun grammarGenerateRequest(
@@ -1060,17 +1062,14 @@ class AdminQuizEndpointIntegrationTest(
                   "count": $count
                 }
                 """.trimIndent(),
-            ).with(adminUser())
+            ).with(signedIn(adminId))
             .with(csrf())
 
-    private fun adminUser(email: String = "admin@example.com") =
-        oidcLogin().idToken { token ->
-            token
-                .issuer(GOOGLE_ISSUER)
-                .subject("admin-subject")
-                .claim("email", email)
-                .claim("email_verified", true)
-        }
+    private fun createUser(): Long =
+        jdbcClient
+            .sql("INSERT INTO users (display_name) VALUES ('Admin endpoint test') RETURNING id")
+            .query(Long::class.java)
+            .single()
 
     private fun validGenerateRequest(count: Int = 1) =
         """

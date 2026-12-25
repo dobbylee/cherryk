@@ -1,5 +1,6 @@
 package io.github.dobbylee.cherryk.presentation.auth
 
+import io.github.dobbylee.cherryk.presentation.account.AccountUserResponse
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.ClassPathResource
 import tools.jackson.databind.JsonNode
@@ -18,10 +19,12 @@ class AuthContractTest {
             objectMapper.valueToTree(
                 MeResponse(
                     user =
-                        AuthUserResponse(
+                        AccountUserResponse(
                             id = "1",
                             displayName = "Cherry",
                             level = "beginner",
+                            timeZone = "Europe/Paris",
+                            onboardingRequired = false,
                         ),
                 ),
             )

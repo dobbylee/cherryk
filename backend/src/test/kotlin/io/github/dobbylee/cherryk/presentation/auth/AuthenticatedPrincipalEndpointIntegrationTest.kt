@@ -5,6 +5,7 @@ import io.github.dobbylee.cherryk.application.auth.GOOGLE_ISSUER
 import io.github.dobbylee.cherryk.application.auth.OidcIdentityProfile
 import io.github.dobbylee.cherryk.application.auth.OidcIdentityResolver
 import io.github.dobbylee.cherryk.presentation.ocr.OCR_IMAGE_FIELD_NAME
+import io.github.dobbylee.cherryk.support.csrf
 import io.github.dobbylee.cherryk.support.signedIn
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -12,7 +13,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockMultipartFile
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.web.servlet.MockMvc
@@ -45,16 +45,11 @@ class AuthenticatedPrincipalEndpointIntegrationTest(
     }
 
     @Test
-    fun `every user endpoint still accepts a plain OIDC principal from an older session`() {
-        assertEquals(
-            SIGNED_IN_STATUSES,
-            statuses(oidcLogin().idToken { it.issuer(GOOGLE_ISSUER).subject(subject) }),
-        )
-    }
-
-    @Test
     fun `every user endpoint rejects a principal that identifies no application user`() {
-        assertEquals(SIGNED_IN_STATUSES.mapValues { 401 }, statuses(oauth2Login()))
+        // Also a plain OIDC principal, which sessions from before 2026-07-31 may still hold.
+        listOf(oauth2Login(), oidcLogin().idToken { it.issuer(GOOGLE_ISSUER).subject(subject) }).forEach {
+            assertEquals(SIGNED_IN_STATUSES.mapValues { 401 }, statuses(it))
+        }
         assertEquals(SIGNED_IN_STATUSES.mapValues { 401 }, statuses(RequestPostProcessor { it }))
     }
 

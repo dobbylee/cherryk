@@ -1,85 +1,45 @@
 package io.github.dobbylee.cherryk.infrastructure.security
 
-import io.github.dobbylee.cherryk.presentation.auth.AdminAccessController
-import io.github.dobbylee.cherryk.presentation.auth.AuthController
-import io.github.dobbylee.cherryk.presentation.auth.CurrentUserResolver
+import io.github.dobbylee.cherryk.PostgreSqlIntegrationTest
+import io.github.dobbylee.cherryk.support.TestBrowser
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Assertions.assertNotEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
-import org.springframework.context.annotation.Import
-import org.springframework.mock.web.MockHttpSession
-import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.jdbc.core.simple.JdbcClient
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
 
-@WebMvcTest(
-    controllers = [AuthController::class, AdminAccessController::class],
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
-        "cherryk.security.secure-cookies=false",
         "cherryk.security.local-login-enabled=true",
         "cherryk.security.local-login-email=local@cherryk.invalid",
-        "cherryk.security.local-login-display-name=Local Learner",
+        "cherryk.security.admin-emails=local@cherryk.invalid",
     ],
-)
-@Import(
-    SecurityConfiguration::class,
-    SecurityTestConfiguration::class,
-    CurrentUserResolver::class,
 )
 class LocalAuthenticationConfigurationTest(
-    @Autowired private val mockMvc: MockMvc,
-) {
+    @Autowired private val jdbcClient: JdbcClient,
+    @LocalServerPort private val port: Int,
+) : PostgreSqlIntegrationTest() {
     @Test
-    fun `local login persists an authenticated session for learner and admin routes`() {
-        val preLoginSession = MockHttpSession()
-        preLoginSession.setAttribute("pre-login", "anonymous")
+    fun `a local login is a learner and an admin without a stored role`() {
+        val browser = TestBrowser(port)
+        assertEquals("/", browser.visit(browser.uri(LocalAuthenticationFilter.LOCAL_LOGIN_PATH)).path)
+        assertContains(browser.get("/api/v1/auth/me").body(), """"displayName":"Local Learner"""")
+        jdbcClient.sql("UPDATE users SET age_confirmed_at = now() WHERE id = $LOCAL_USER_ID").update()
 
-        val session =
-            mockMvc
-                .perform(get(LocalAuthenticationFilter.LOCAL_LOGIN_PATH).session(preLoginSession))
-                .andExpect(status().isFound)
-                .andExpect(redirectedUrl("/"))
-                .andReturn()
-                .request
-                .getSession(false) as MockHttpSession
+        assertEquals(204, browser.get("/api/v1/admin/access").statusCode())
 
-        assertTrue(preLoginSession.isInvalid)
-        assertNotEquals(preLoginSession.id, session.id)
+        assertEquals("local", text("SELECT DISTINCT login_method FROM auth_sessions WHERE user_id = $LOCAL_USER_ID"))
+        // The local account looks like a verified Google account with a listed address.
+        assertEquals("0", text("SELECT count(*)::text FROM user_roles WHERE user_id = $LOCAL_USER_ID"))
+        assertEquals(setOf("CHERRYK_ACCESS", "CHERRYK_REFRESH", "XSRF-TOKEN"), browser.receivedCookies)
+    }
 
-        mockMvc
-            .perform(get("/api/v1/auth/me").session(session))
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.user.id").value(TEST_LOCAL_USER_ID.toString()))
-            .andExpect(jsonPath("$.user.displayName").value("Cherry"))
-            .andExpect(jsonPath("$.user.level").value("beginner"))
+    private fun text(sql: String): String = jdbcClient.sql(sql).query(String::class.java).single()
 
-        mockMvc
-            .perform(get("/api/v1/admin/access").session(session))
-            .andExpect(status().isNoContent)
+    private companion object {
+        const val LOCAL_USER_ID = "(SELECT user_id FROM user_identities WHERE subject = 'cherryk-local-development')"
     }
 }
-
-@WebMvcTest(
-    controllers = [SecurityProbeController::class],
-    properties = [
-        "cherryk.security.secure-cookies=true",
-        "cherryk.security.local-login-enabled=true",
-    ],
-)
-@Import(SecurityConfiguration::class, SecurityTestConfiguration::class)
-class SecureCookieLocalAuthenticationConfigurationTest(
-    @Autowired private val mockMvc: MockMvc,
-) {
-    @Test
-    fun `local login stays unavailable when secure cookies are enabled`() {
-        mockMvc
-            .perform(get(LocalAuthenticationFilter.LOCAL_LOGIN_PATH))
-            .andExpect(status().isNotFound)
-    }
-}
-
-private const val TEST_LOCAL_USER_ID = 1L

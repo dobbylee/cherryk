@@ -5,7 +5,6 @@ import io.github.dobbylee.cherryk.PostgreSqlIntegrationTest
 import io.github.dobbylee.cherryk.application.auth.AdminBootstrap
 import io.github.dobbylee.cherryk.application.auth.AdminRoleStore
 import io.github.dobbylee.cherryk.application.auth.AuthSessionFixture
-import io.github.dobbylee.cherryk.application.auth.AuthSessionService
 import io.github.dobbylee.cherryk.application.auth.AuthSessionStore
 import io.github.dobbylee.cherryk.application.auth.AuthenticatedUser
 import io.github.dobbylee.cherryk.application.auth.GOOGLE_ISSUER
@@ -23,7 +22,6 @@ import jakarta.servlet.FilterChain
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.context.ApplicationContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.springframework.mock.web.MockFilterChain
@@ -31,7 +29,6 @@ import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
-import org.springframework.security.authorization.AuthorizationManager
 import org.springframework.security.core.Authentication
 import org.springframework.security.core.authority.AuthorityUtils
 import org.springframework.security.core.context.SecurityContextHolder
@@ -52,12 +49,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-/** Exercises the unwired admin role classes from sign-in to the request decision. */
+/** Exercises the admin role classes from sign-in to the request decision. */
 @SpringBootTest
 class AdminRoleIntegrationTest(
     @Autowired private val jdbcClient: JdbcClient,
     @Autowired private val dataSource: HikariDataSource,
-    @Autowired private val context: ApplicationContext,
     @Autowired transactionManager: PlatformTransactionManager,
 ) : PostgreSqlIntegrationTest() {
     private val auth = AuthSessionFixture(jdbcClient, transactionManager)
@@ -260,17 +256,6 @@ class AdminRoleIntegrationTest(
         val text = google(1).toString()
 
         listOf("admin@", "subject-1").forEach { assertFalse(text.contains(it, ignoreCase = true)) }
-    }
-
-    @Test
-    fun `the running application still uses the email list and registers none of these classes`() {
-        listOf(
-            AdminBootstrap::class.java,
-            AdminRoleStore::class.java,
-            AdminRoleAuthorizationManager::class.java,
-            AuthSessionService::class.java,
-        ).forEach { assertEquals(emptyList(), context.getBeanNamesForType(it).toList()) }
-        assertIs<AdminAuthorizationManager>(context.getBean(AuthorizationManager::class.java))
     }
 
     private fun createLearner(): Long = auth.createUser().also(auth::createIdentity)

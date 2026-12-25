@@ -51,6 +51,10 @@ class FakeOidcProvider(
     @Volatile
     var email = ""
 
+    /** Claims that differ between the signed ID token and the unsigned user info response. */
+    @Volatile
+    var idTokenOnly: Map<String, Any?> = emptyMap()
+
     fun registration(registrationId: String): ClientRegistration =
         ClientRegistration
             .withRegistrationId(registrationId)
@@ -67,6 +71,15 @@ class FakeOidcProvider(
             .build()
 
     override fun close() = server.stop(0)
+
+    /** Starts over as a new learner. */
+    fun reset() {
+        subject = "google-${UUID.randomUUID()}"
+        email = "$subject@example.com"
+        idTokenOnly = emptyMap()
+        tokenRequests.set(0)
+        issuedSecrets.clear()
+    }
 
     private fun authorize(exchange: HttpExchange) {
         val login = form(exchange.requestURI.rawQuery)
@@ -110,7 +123,7 @@ class FakeOidcProvider(
     private fun idToken(nonce: String?): String {
         val now = Instant.now()
         val claims = JWTClaimsSet.Builder()
-        profile().forEach(claims::claim)
+        (profile() + idTokenOnly).forEach(claims::claim)
         claims
             .issuer(issuer)
             .audience(CLIENT_ID)

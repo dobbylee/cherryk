@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "apiError": {
     "error": {
       "code": "validation_failed",
@@ -10,7 +10,9 @@
     "user": {
       "id": "1",
       "displayName": "Cherry",
-      "level": "beginner"
+      "level": "beginner",
+      "timeZone": "Europe/Paris",
+      "onboardingRequired": false
     }
   },
   "correctionRequest": {

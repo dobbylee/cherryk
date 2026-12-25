@@ -7,6 +7,11 @@ enum class LoginMethod(
 ) {
     GOOGLE("google"),
     LOCAL("local"),
+    ;
+
+    companion object {
+        fun fromDatabase(value: String): LoginMethod = entries.first { it.databaseValue == value }
+    }
 }
 
 enum class AuthEventType(

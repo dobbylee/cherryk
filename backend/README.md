@@ -37,7 +37,9 @@ current until the local day ends.
 `V15__account_profile_columns.sql` adds the nullable `time_zone` and
 `age_confirmed_at` columns to `users`, with a check that rejects a blank zone. It
 changes no existing row, and both columns stay `NULL` until the learner answers
-onboarding. Never fill them by script. No endpoint uses them yet.
+onboarding. Never fill them by script. Until `age_confirmed_at` is set, the backend
+answers every API except `me`, `/api/auth/**`, onboarding, export, and deletion with
+`403 onboarding_required`.
 
 On its own, V15 does not need `write-frozen`. It briefly blocks reads and writes of
 `users`. If it cannot get that lock within five seconds, for example during a backup,
@@ -253,6 +255,9 @@ route to it. The application port exposes `/actuator/health` and no metrics. The
 | Provider calls          | `cherryk_provider_calls_seconds` by `provider`, `operation`, `outcome` |
 | OpenAI cost             | `cherryk_provider_tokens_total` by `operation`, `model`, `type`        |
 | Rejected metered usage  | `cherryk_usage_rejections_total` by `feature`, `reason`                |
+| Logins                  | `cherryk_auth_sign_in_total` by `outcome`                              |
+| Token refreshes         | `cherryk_auth_refresh_total` by `outcome`                              |
+| Authentication cleanup  | `cherryk_auth_cleanup_last_success_seconds`, a Unix time, `0` if never |
 | Database pool           | `hikaricp_connections_*`, especially `pending` and `timeout`           |
 | JVM and logged problems | `jvm_*`, `process_*`, `logback_events_total`                           |
 
@@ -263,7 +268,11 @@ route to it. The application port exposes `/actuator/health` and no metrics. The
   usage, so use its call count.
 - `outcome="success"` means the provider answered with usable text. A correction
   whose JSON is then rejected still shows as a failed `/api/v1/corrections` request.
-- Requests rejected by a security filter, such as a `401` without a session, have no
+- A failed login is a redirect, so `outcome="failed"` is the only sign that logins are
+  broken; the log names the exception types. `rejected` means the learner cancelled or
+  the callback did not match. A rise of refreshes with `outcome="reused"` right after a
+  deployment means real learners are being signed out.
+- Requests rejected by a security filter, such as a `401` without a token, have no
   route yet and are grouped under `uri="UNKNOWN"`.
 - Counters restart from zero with the process. Nothing collects them yet, so there is
   no history until a collector is chosen.
@@ -306,8 +315,9 @@ a separate backup, restore rehearsal, and compatibility verification.
 
 The local login endpoint is disabled by default in the base configuration and is
 enabled only when the local profile or explicit `CHERRYK_LOCAL_LOGIN_ENABLED` flag
-is paired with insecure local HTTP session cookies. Non-loopback frontend hosts
-continue to use Google OAuth.
+is paired with insecure local HTTP cookies. Non-loopback frontend hosts continue to use
+Google OAuth. Only under the same condition may `CHERRYK_AUTH_KEYS` be empty; the backend
+then generates keys that last until it stops.
 
 To run both backend and database as containers instead, use:
 
@@ -665,9 +675,10 @@ real URLs, headers, bodies, and user data are never sent.
   counted per backend process, per frontend server process, and per page load. Sentry
   therefore shows fewer occurrences than happened; read real volumes from "Metrics". A
   report that fails to deliver is not repeated within that hour.
-- Not covered: a login start that Spring Security answers with `500` itself, `@Scheduled`
-  failures that Spring only logs, startup failures, and responses without an exception
-  such as maintenance `503`.
+- Not covered: a login start that Spring Security answers with `500` itself, logins that
+  fail with a redirect (see "Metrics"), startup failures, and responses without an
+  exception such as maintenance `503`. A `@Scheduled` job must report its own failure, as
+  the authentication cleanup does, because Spring only logs it.
 - Without a DSN the backend does not start the SDK and the frontend build leaves it out.
 
 Enable it only after the Production `/privacy` page describes Sentry, and only for
@@ -768,18 +779,20 @@ enable bounded retries for retryable HTTP and non-timeout transport failures.
 
 ## Spring Security and Google OIDC
 
-The Spring backend uses Google OIDC with PostgreSQL-backed Spring Session. Configure
-the backend process with JDBC database credentials plus:
+The Spring backend signs learners in with Google OIDC and keeps them signed in with its
+own tokens. Configure the backend process with JDBC database credentials plus:
 
 ```text
 GOOGLE_CLIENT_ID
 GOOGLE_CLIENT_SECRET
 ADMIN_EMAILS
+CHERRYK_AUTH_KEYS
 SESSION_COOKIE_SECURE
 ```
 
-`SESSION_COOKIE_SECURE` defaults to `true`. Set it to `false` only for local HTTP
-development. The local Google authorized redirect URI is:
+`SESSION_COOKIE_SECURE` defaults to `true` and applies to every authentication cookie.
+Set it to `false` only for local HTTP development. The local Google authorized redirect
+URI is:
 
 ```text
 http://localhost:3000/api/auth/callback/google
@@ -795,13 +808,76 @@ The authentication endpoints are:
 GET  /api/auth/login/google
 GET  /api/auth/callback/google
 GET  /api/v1/auth/me
+POST /api/auth/refresh
 POST /api/auth/logout
 ```
 
-`GET /api/v1/auth/me` also issues the readable `XSRF-TOKEN` cookie. State-changing
-requests send its value in the `X-XSRF-TOKEN` header; the session cookie remains
-`HttpOnly`, `SameSite=Lax`, and `Secure` outside local HTTP development. Both the
-server-side session timeout and persistent cookie lifetime are 90 days.
+| Cookie            | Content                             | Path                 | Lifetime        |
+| ----------------- | ----------------------------------- | -------------------- | --------------- |
+| `CHERRYK_ACCESS`  | JWT that expires after 15 minutes   | `/`                  | 90 days         |
+| `CHERRYK_REFRESH` | Random token, replaced on every use | `/api/auth`          | 90 days         |
+| `CHERRYK_OAUTH`   | Signed state of a pending login     | `/api/auth/callback` | 10 minutes      |
+| `XSRF-TOKEN`      | CSRF token, readable by JavaScript  | `/`                  | Browser session |
+
+- Every request checks the access token's signature and reads the device session and user
+  from the database, so a sign-out, revocation, or account deletion applies to the next
+  request. If the database cannot be read, the answer is `503 auth_unavailable`, never `401`.
+- `me` answers `{"user":null}` without an access cookie. An unusable one is a `401`, which
+  tells the web client to refresh once.
+- Refreshing replaces the refresh token. The previous one may be repeated for 10 seconds;
+  after that, a used token ends the device session (`401 session_revoked`). A `503` means
+  nothing was refreshed. When the commit could not be confirmed the answer is a `500`, so
+  that the client retries within those 10 seconds.
+- State-changing requests repeat `XSRF-TOKEN` in the `X-XSRF-TOKEN` header, including
+  refresh and logout. Only a request with a well-formed `Authorization: Bearer` header and
+  no authentication cookie is exempt. A Bearer token is used alone, never with a cookie as
+  fallback. Do not use Spring's `oauth2ResourceServer` DSL, which would widen this exemption.
+- An hourly job deletes expired device sessions, and used token hashes and audit events
+  after 89 days.
+- Never set `org.springframework.security` to `DEBUG` in Production: it logs the login state.
+
+Spring Session is still installed, and its tables still exist, only so that the previous
+image can run again. The backend neither accepts nor creates servlet sessions. A login or
+logout deletes the old session of that browser.
+
+`ADMIN_EMAILS` only grants the admin role the first time a listed, verified Google address
+signs in. The role is then stored in `user_roles` and read on every admin request.
+**Removing an address from the list no longer revokes access**, and a role that was revoked
+in the database is not granted again.
+
+### Authentication keys
+
+`CHERRYK_AUTH_KEYS` holds one or more `name:secret` pairs, separated by commas. A name has
+1 to 16 characters from `a-z`, `0-9`, and `-`; a secret is 32 random bytes in base64url. The
+first pair signs and the others only verify. Without a valid value the backend does not
+start. Whoever has a key can act as any learner or admin, so protect it more than a provider
+key: never print it, and never run `docker compose config` or `env` where output is recorded.
+
+The first time, append a key to the protected environment file without printing it, and check
+that the container receives it:
+
+```bash
+sudo sh -c 'umask 077; printf "\nCHERRYK_AUTH_KEYS=%s:%s\n" "k2027a" \
+  "$(openssl rand -base64 32 | tr "+/" "-_" | tr -d "=\n")" >> /opt/cherryk/backend.env.production'
+cd /opt/cherryk && sudo docker compose run --rm --no-deps --entrypoint sh backend \
+  -c 'test -n "$CHERRYK_AUTH_KEYS" && echo present'
+```
+
+- **Yearly change:** put the new pair in front of the old one, recreate only `backend`, and
+  remove the old pair after at least 20 minutes. Nobody is signed out.
+- **Suspected leak:** keep only a new pair and recreate `backend` at once, which stops forged
+  access tokens. Then empty `auth_sessions`, an approved Production database change that
+  signs everyone out. Until then, someone who also has an old refresh token can continue it.
+- **Database restored from a backup:** replace the key and empty `auth_sessions`. The restored
+  rows would sign devices back in, and reused ids could match old tokens to other learners.
+
+### Rolling back the token sign-in
+
+The previous image starts on the same schema. Learners who signed in since the switch must
+sign in again. That image reads admin access from `ADMIN_EMAILS` alone, so check the list for
+revoked admins, and it does not ask for an age confirmation. Before moving forward again,
+empty `auth_sessions` (approved Production change); otherwise devices that signed out during
+the rollback are signed in again.
 
 Flyway V6 guarded and backfilled verified Google provider/account subjects into
 `user_identities` before the retired authentication runtime was removed. A

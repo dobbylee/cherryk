@@ -3,8 +3,6 @@ package io.github.dobbylee.cherryk.presentation.auth
 import io.github.dobbylee.cherryk.application.auth.ApplicationUserPrincipal
 import io.github.dobbylee.cherryk.application.auth.AuthenticatedUser
 import io.github.dobbylee.cherryk.application.auth.GOOGLE_ISSUER
-import io.github.dobbylee.cherryk.application.auth.OidcIdentityProfile
-import io.github.dobbylee.cherryk.application.auth.OidcIdentityResolver
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.github.dobbylee.cherryk.infrastructure.security.ProvisionedOidcUser
 import org.junit.jupiter.api.Test
@@ -17,29 +15,18 @@ import java.io.ObjectOutputStream
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 class CurrentUserResolverTest {
-    private val identityResolver = RecordingIdentityResolver()
-    private val resolver = CurrentUserResolver(identityResolver)
+    private val resolver = CurrentUserResolver()
 
     @Test
-    fun `uses the provisioned application user without another identity lookup`() {
+    fun `accepts only principals that carry an application user`() {
         val applicationUser = authenticatedUser()
         val principal = ProvisionedOidcUser(applicationUser, oidcUser())
 
         assertEquals(applicationUser, resolver.resolve(principal))
-        assertEquals(0, identityResolver.findExistingCalls)
-    }
-
-    @Test
-    fun `resolves a generic OIDC principal for test and compatibility contexts`() {
-        val applicationUser = authenticatedUser()
-        identityResolver.existingUser = applicationUser
-
-        assertEquals(applicationUser, resolver.resolve(oidcUser()))
-        assertEquals(1, identityResolver.findExistingCalls)
-        assertEquals(GOOGLE_ISSUER, identityResolver.lastIssuer)
-        assertEquals(TEST_SUBJECT, identityResolver.lastSubject)
+        assertNull(resolver.resolve(oidcUser()))
     }
 
     @Test
@@ -73,26 +60,6 @@ class CurrentUserResolverTest {
                 .subject(TEST_SUBJECT)
                 .build(),
         )
-}
-
-private class RecordingIdentityResolver : OidcIdentityResolver {
-    var existingUser: AuthenticatedUser? = null
-    var findExistingCalls = 0
-    var lastIssuer: String? = null
-    var lastSubject: String? = null
-
-    override fun resolveOrCreate(profile: OidcIdentityProfile): AuthenticatedUser =
-        error("Not used by this test.")
-
-    override fun findExisting(
-        issuer: String,
-        subject: String,
-    ): AuthenticatedUser? {
-        findExistingCalls += 1
-        lastIssuer = issuer
-        lastSubject = subject
-        return existingUser
-    }
 }
 
 private const val TEST_SUBJECT = "google-subject"

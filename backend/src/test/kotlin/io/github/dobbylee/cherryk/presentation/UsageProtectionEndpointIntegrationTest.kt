@@ -11,6 +11,8 @@ import io.github.dobbylee.cherryk.application.usage.UsageFeature
 import io.github.dobbylee.cherryk.presentation.correction.ControllableCorrectionProvider
 import io.github.dobbylee.cherryk.presentation.ocr.ControllableOcrProvider
 import io.github.dobbylee.cherryk.presentation.ocr.OCR_IMAGE_FIELD_NAME
+import io.github.dobbylee.cherryk.support.csrf
+import io.github.dobbylee.cherryk.support.signedIn
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -24,8 +26,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.mock.web.MockMultipartFile
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -72,11 +72,11 @@ class UsageProtectionEndpointIntegrationTest(
 
     @Test
     fun `correction global capacity returns 503 with Retry-After before the provider call`() {
-        val user = createUser()
+        val userId = createUser()
         globalLimits.limits[UsageFeature.CORRECTION] = 0
 
         mockMvc
-            .perform(correctionRequest(user.subject))
+            .perform(correctionRequest(userId))
             .andExpect(status().isServiceUnavailable)
             .andExpect(header().string(HttpHeaders.RETRY_AFTER, SECONDS_UNTIL_NEXT_UTC_DAY))
             .andExpect(jsonPath("$.error.code").value("usage_capacity_reached"))
@@ -86,8 +86,8 @@ class UsageProtectionEndpointIntegrationTest(
             )
 
         assertEquals(0, correctionProvider.callCount)
-        assertEquals(0, reservationCount(user.id))
-        assertEquals(0, userUnits(user.id, UsageFeature.CORRECTION))
+        assertEquals(0, reservationCount(userId))
+        assertEquals(0, userUnits(userId, UsageFeature.CORRECTION))
     }
 
     @Test
@@ -96,9 +96,9 @@ class UsageProtectionEndpointIntegrationTest(
         val second = createUser()
         globalLimits.limits[UsageFeature.OCR] = 1
 
-        mockMvc.perform(ocrRequest(first.subject)).andExpect(status().isOk)
+        mockMvc.perform(ocrRequest(first)).andExpect(status().isOk)
         mockMvc
-            .perform(ocrRequest(second.subject))
+            .perform(ocrRequest(second))
             .andExpect(status().isServiceUnavailable)
             .andExpect(header().string(HttpHeaders.RETRY_AFTER, SECONDS_UNTIL_NEXT_UTC_DAY))
             .andExpect(jsonPath("$.error.code").value("usage_capacity_reached"))
@@ -109,16 +109,16 @@ class UsageProtectionEndpointIntegrationTest(
 
         assertEquals(1, ocrProvider.callCount)
         assertEquals(1, globalUnits(UsageFeature.OCR))
-        assertEquals(0, userUnits(second.id, UsageFeature.OCR))
+        assertEquals(0, userUnits(second, UsageFeature.OCR))
     }
 
     @Test
     fun `correction rate limit returns 429 with Retry-After and creates no reservation`() {
-        val user = createUser()
+        val userId = createUser()
 
-        mockMvc.perform(correctionRequest(user.subject)).andExpect(status().isOk)
+        mockMvc.perform(correctionRequest(userId)).andExpect(status().isOk)
         mockMvc
-            .perform(correctionRequest(user.subject))
+            .perform(correctionRequest(userId))
             .andExpect(status().isTooManyRequests)
             .andExpect(header().string(HttpHeaders.RETRY_AFTER, "60"))
             .andExpect(jsonPath("$.error.code").value("rate_limited"))
@@ -128,18 +128,18 @@ class UsageProtectionEndpointIntegrationTest(
             )
 
         assertEquals(1, correctionProvider.callCount)
-        assertEquals(1, reservationCount(user.id))
-        assertEquals(1, userUnits(user.id, UsageFeature.CORRECTION))
+        assertEquals(1, reservationCount(userId))
+        assertEquals(1, userUnits(userId, UsageFeature.CORRECTION))
         assertEquals(1, globalUnits(UsageFeature.CORRECTION))
     }
 
     @Test
     fun `ocr rate limit returns 429 with Retry-After and creates no reservation`() {
-        val user = createUser()
+        val userId = createUser()
 
-        mockMvc.perform(ocrRequest(user.subject)).andExpect(status().isOk)
+        mockMvc.perform(ocrRequest(userId)).andExpect(status().isOk)
         mockMvc
-            .perform(ocrRequest(user.subject))
+            .perform(ocrRequest(userId))
             .andExpect(status().isTooManyRequests)
             .andExpect(header().string(HttpHeaders.RETRY_AFTER, "60"))
             .andExpect(jsonPath("$.error.code").value("rate_limited"))
@@ -149,65 +149,53 @@ class UsageProtectionEndpointIntegrationTest(
             )
 
         assertEquals(1, ocrProvider.callCount)
-        assertEquals(1, reservationCount(user.id))
-        assertEquals(1, userUnits(user.id, UsageFeature.OCR))
+        assertEquals(1, reservationCount(userId))
+        assertEquals(1, userUnits(userId, UsageFeature.OCR))
     }
 
     @Test
     fun `provider failures release both the user and global counters`() {
-        val user = createUser()
+        val userId = createUser()
         correctionProvider.failure =
             CorrectionProviderException(code = "timeout", message = "Secret detail.", retryable = true)
         ocrProvider.failure = OcrProviderException(code = "timeout", message = "Secret detail.")
 
-        mockMvc.perform(correctionRequest(user.subject)).andExpect(status().isInternalServerError)
-        mockMvc.perform(ocrRequest(user.subject)).andExpect(status().isInternalServerError)
+        mockMvc.perform(correctionRequest(userId)).andExpect(status().isInternalServerError)
+        mockMvc.perform(ocrRequest(userId)).andExpect(status().isInternalServerError)
 
-        assertEquals(0, userUnits(user.id, UsageFeature.CORRECTION))
-        assertEquals(0, userUnits(user.id, UsageFeature.OCR))
+        assertEquals(0, userUnits(userId, UsageFeature.CORRECTION))
+        assertEquals(0, userUnits(userId, UsageFeature.OCR))
         assertEquals(0, globalUnits(UsageFeature.CORRECTION))
         assertEquals(0, globalUnits(UsageFeature.OCR))
-        assertEquals(2, reservationCount(user.id, status = "released"))
+        assertEquals(2, reservationCount(userId, status = "released"))
     }
 
-    private fun createUser(): TestUser {
-        val subject = "usage-protection-${UUID.randomUUID()}"
-        val user =
-            identityResolver.resolveOrCreate(
+    private fun createUser(): Long =
+        identityResolver
+            .resolveOrCreate(
                 OidcIdentityProfile(
                     issuer = GOOGLE_ISSUER,
-                    subject = subject,
+                    subject = "usage-protection-${UUID.randomUUID()}",
                     email = null,
                     emailVerified = false,
                     displayName = "Usage protection learner",
                     image = null,
                 ),
-            )
-        return TestUser(id = user.id, subject = subject)
-    }
+            ).id
 
-    private fun correctionRequest(subject: String) =
+    private fun correctionRequest(userId: Long) =
         post("/api/v1/corrections")
             .contentType(MediaType.APPLICATION_JSON)
             .content(
                 """{"text":"저는 학교에 공부했어요.","inputType":"text","level":"beginner","correctionStyle":"minimal"}""",
-            ).with(oidcUser(subject))
+            ).with(signedIn(userId))
             .with(csrf())
 
-    private fun ocrRequest(subject: String) =
+    private fun ocrRequest(userId: Long) =
         multipart("/api/v1/ocr/extract")
             .file(MockMultipartFile(OCR_IMAGE_FIELD_NAME, "writing.jpg", MediaType.IMAGE_JPEG_VALUE, jpeg()))
-            .with(oidcUser(subject))
+            .with(signedIn(userId))
             .with(csrf())
-
-    private fun oidcUser(subject: String) =
-        oidcLogin().idToken { token ->
-            token
-                .issuer(GOOGLE_ISSUER)
-                .subject(subject)
-                .claim("email", "learner@example.com")
-                .claim("email_verified", true)
-        }
 
     private fun userUnits(
         userId: Long,
@@ -260,11 +248,6 @@ class UsageProtectionEndpointIntegrationTest(
         return output.toByteArray()
     }
 }
-
-private data class TestUser(
-    val id: Long,
-    val subject: String,
-)
 
 class MutableGlobalLimitPolicy : GlobalDailyUsageLimitPolicy {
     val limits = ConcurrentHashMap<UsageFeature, Long>()

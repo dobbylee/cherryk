@@ -12,6 +12,8 @@ import io.github.dobbylee.cherryk.application.correction.CorrectionResult
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
 import io.github.dobbylee.cherryk.domain.grammar.DetailTag
 import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
+import io.github.dobbylee.cherryk.support.csrf
+import io.github.dobbylee.cherryk.support.signedIn
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -23,8 +25,6 @@ import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.simple.JdbcClient
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
@@ -53,13 +53,13 @@ class CorrectionEndpointIntegrationTest(
 
     @Test
     fun `authenticated JSON request returns the public contract and persists edited OCR text`() {
-        val subject = createUser()
+        val userId = createUser()
 
         val response =
             mockMvc
                 .perform(
                     correctionRequest(
-                        subject = subject,
+                        userId = userId,
                         inputType = "image_ocr",
                         text = "  $ORIGINAL_TEXT  ",
                     ),
@@ -126,7 +126,7 @@ class CorrectionEndpointIntegrationTest(
                 post(CORRECTION_PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(validRequest())
-                    .with(oidcUser("unresolved-subject")),
+                    .with(signedIn(createUser())),
             ).andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("forbidden"))
 
@@ -134,31 +134,15 @@ class CorrectionEndpointIntegrationTest(
     }
 
     @Test
-    fun `an authenticated principal without an application identity is unauthorized`() {
-        mockMvc
-            .perform(
-                post(CORRECTION_PATH)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(validRequest())
-                    .with(oidcUser("missing-${UUID.randomUUID()}"))
-                    .with(csrf()),
-            ).andExpect(status().isUnauthorized)
-            .andExpect(jsonPath("$.error.code").value("unauthorized"))
-            .andExpect(jsonPath("$.error.message").value("Authentication required."))
-
-        assertEquals(0, provider.callCount)
-    }
-
-    @Test
     fun `malformed and invalid JSON requests preserve public errors`() {
-        val subject = createUser()
+        val userId = createUser()
 
         mockMvc
             .perform(
                 post(CORRECTION_PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{")
-                    .with(oidcUser(subject))
+                    .with(signedIn(userId))
                     .with(csrf()),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("invalid_request"))
@@ -169,7 +153,7 @@ class CorrectionEndpointIntegrationTest(
                 post(CORRECTION_PATH)
                     .contentType(MediaType.TEXT_PLAIN)
                     .content(validRequest())
-                    .with(oidcUser(subject))
+                    .with(signedIn(userId))
                     .with(csrf()),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("invalid_request"))
@@ -192,7 +176,7 @@ class CorrectionEndpointIntegrationTest(
                     post(CORRECTION_PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidRequest)
-                        .with(oidcUser(subject))
+                        .with(signedIn(userId))
                         .with(csrf()),
                 ).andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.error.code").value("invalid_request"))
@@ -204,11 +188,11 @@ class CorrectionEndpointIntegrationTest(
 
     @Test
     fun `daily limit rejects a second request before the provider call`() {
-        val subject = createUser()
+        val userId = createUser()
 
-        mockMvc.perform(correctionRequest(subject)).andExpect(status().isOk)
+        mockMvc.perform(correctionRequest(userId)).andExpect(status().isOk)
         mockMvc
-            .perform(correctionRequest(subject))
+            .perform(correctionRequest(userId))
             .andExpect(status().isTooManyRequests)
             .andExpect(jsonPath("$.error.code").value("daily_limit_reached"))
             .andExpect(
@@ -221,7 +205,7 @@ class CorrectionEndpointIntegrationTest(
 
     @Test
     fun `provider failure is hidden and releases the usage reservation`() {
-        val subject = createUser()
+        val userId = createUser()
         provider.failure =
             CorrectionProviderException(
                 code = "timeout",
@@ -230,20 +214,20 @@ class CorrectionEndpointIntegrationTest(
             )
 
         mockMvc
-            .perform(correctionRequest(subject))
+            .perform(correctionRequest(userId))
             .andExpect(status().isInternalServerError)
             .andExpect(jsonPath("$.error.code").value("server_error"))
             .andExpect(jsonPath("$.error.message").value("Correction is unavailable."))
 
         provider.failure = null
 
-        mockMvc.perform(correctionRequest(subject)).andExpect(status().isOk)
+        mockMvc.perform(correctionRequest(userId)).andExpect(status().isOk)
         assertEquals(2, provider.callCount)
     }
 
     @Test
     fun `invalid semantic output returns a stable gateway error and releases usage`() {
-        val subject = createUser()
+        val userId = createUser()
         provider.result =
             CorrectionResult(
                 correctedText = "I study at school.",
@@ -252,40 +236,38 @@ class CorrectionEndpointIntegrationTest(
             )
 
         mockMvc
-            .perform(correctionRequest(subject))
+            .perform(correctionRequest(userId))
             .andExpect(status().isBadGateway)
             .andExpect(jsonPath("$.error.code").value("invalid_ai_output"))
             .andExpect(jsonPath("$.error.message").value("AI correction output is invalid."))
 
         provider.result = validResult()
 
-        mockMvc.perform(correctionRequest(subject)).andExpect(status().isOk)
+        mockMvc.perform(correctionRequest(userId)).andExpect(status().isOk)
         assertEquals(2, provider.callCount)
     }
 
-    private fun createUser(): String {
-        val subject = "correction-${UUID.randomUUID()}"
-        identityResolver.resolveOrCreate(
-            OidcIdentityProfile(
-                issuer = GOOGLE_ISSUER,
-                subject = subject,
-                email = null,
-                emailVerified = false,
-                displayName = "Correction learner",
-                image = null,
-            ),
-        )
-        return subject
-    }
+    private fun createUser(): Long =
+        identityResolver
+            .resolveOrCreate(
+                OidcIdentityProfile(
+                    issuer = GOOGLE_ISSUER,
+                    subject = "correction-${UUID.randomUUID()}",
+                    email = null,
+                    emailVerified = false,
+                    displayName = "Correction learner",
+                    image = null,
+                ),
+            ).id
 
     private fun correctionRequest(
-        subject: String,
+        userId: Long,
         inputType: String = "text",
         text: String = ORIGINAL_TEXT,
     ) = post(CORRECTION_PATH)
         .contentType(MediaType.APPLICATION_JSON)
         .content(validRequest(inputType, text))
-        .with(oidcUser(subject))
+        .with(signedIn(userId))
         .with(csrf())
 
     private fun validRequest(
@@ -301,14 +283,6 @@ class CorrectionEndpointIntegrationTest(
         }
         """.trimIndent()
 
-    private fun oidcUser(subject: String) =
-        oidcLogin().idToken { token ->
-            token
-                .issuer(GOOGLE_ISSUER)
-                .subject(subject)
-                .claim("email", "learner@example.com")
-                .claim("email_verified", true)
-        }
 }
 
 @TestConfiguration(proxyBeanMethods = false)

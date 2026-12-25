@@ -12,6 +12,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-local-development-client}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-local-development-secret}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-local@cherryk.invalid}
+      CHERRYK_AUTH_KEYS: ${CHERRYK_AUTH_KEYS:-}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       CHERRYK_LOCAL_LOGIN_ENABLED: ${CHERRYK_LOCAL_LOGIN_ENABLED:-true}
       CHERRYK_LOCAL_LOGIN_EMAIL: ${CHERRYK_LOCAL_LOGIN_EMAIL:-local@cherryk.invalid}

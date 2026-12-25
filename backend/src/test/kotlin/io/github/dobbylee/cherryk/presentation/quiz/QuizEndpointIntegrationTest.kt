@@ -11,6 +11,8 @@ import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
+import io.github.dobbylee.cherryk.support.csrf
+import io.github.dobbylee.cherryk.support.signedIn
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -19,8 +21,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.simple.JdbcClient
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -55,7 +55,7 @@ class QuizEndpointIntegrationTest(
 
     @Test
     fun `recommendation returns approved public fields and opaque ids only`() {
-        val user = createUser()
+        val userId = createUser()
         val approved = createQuiz(GrammarTag.PARTICLE_OBJECT, approved = true)
         createQuiz(GrammarTag.SPACING, approved = false)
 
@@ -63,7 +63,7 @@ class QuizEndpointIntegrationTest(
             mockMvc
                 .perform(
                     get("$RECOMMEND_PATH?tags=particle_object,spacing")
-                        .with(oidcUser(user.subject)),
+                        .with(signedIn(userId)),
                 ).andExpect(status().isOk)
                 .andExpect(jsonPath("$.quizzes.length()").value(1))
                 .andExpect(jsonPath("$.quizzes[0].id").value(approved.id.toString()))
@@ -86,7 +86,7 @@ class QuizEndpointIntegrationTest(
 
     @Test
     fun `recommendation returns a category for quizzes without a stored classification`() {
-        val user = createUser()
+        val userId = createUser()
         val expected =
             mapOf(
                 GrammarTag.HONORIFIC to "politeness_style",
@@ -107,7 +107,7 @@ class QuizEndpointIntegrationTest(
             mockMvc
                 .perform(
                     get("$RECOMMEND_PATH?tags=honorific,missing_word,verb_conjugation")
-                        .with(oidcUser(user.subject)),
+                        .with(signedIn(userId)),
                 ).andExpect(status().isOk)
                 .andReturn()
                 .response
@@ -121,7 +121,7 @@ class QuizEndpointIntegrationTest(
 
     @Test
     fun `missing tags use user stats while an explicit empty list uses all quizzes`() {
-        val user = createUser()
+        val userId = createUser()
         createQuiz(GrammarTag.PARTICLE_OBJECT, approved = true)
         createQuiz(GrammarTag.SPACING, approved = true)
         jdbcClient
@@ -130,18 +130,18 @@ class QuizEndpointIntegrationTest(
                 INSERT INTO user_tag_stats (user_id, tag, count, last_seen_at)
                 VALUES (:userId, 'spacing', 2, now())
                 """.trimIndent(),
-            ).param("userId", user.id)
+            ).param("userId", userId)
             .update()
 
         mockMvc
-            .perform(get(RECOMMEND_PATH).with(oidcUser(user.subject)))
+            .perform(get(RECOMMEND_PATH).with(signedIn(userId)))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.quizzes.length()").value(1))
             .andExpect(jsonPath("$.quizzes[0].tag").value("spacing"))
             .andExpect(jsonPath("$.activeTags[0]").value("spacing"))
 
         mockMvc
-            .perform(get("$RECOMMEND_PATH?tags=").with(oidcUser(user.subject)))
+            .perform(get("$RECOMMEND_PATH?tags=").with(signedIn(userId)))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.quizzes.length()").value(2))
             .andExpect(jsonPath("$.activeTags.length()").value(0))
@@ -149,7 +149,7 @@ class QuizEndpointIntegrationTest(
 
     @Test
     fun `vocabulary recommendations are isolated and omit the Korean sentence`() {
-        val user = createUser()
+        val userId = createUser()
         createQuiz(GrammarTag.PARTICLE_OBJECT, approved = true)
         val vocabulary =
             createQuiz(
@@ -159,7 +159,7 @@ class QuizEndpointIntegrationTest(
             )
 
         mockMvc
-            .perform(get("$RECOMMEND_PATH?type=vocabulary").with(oidcUser(user.subject)))
+            .perform(get("$RECOMMEND_PATH?type=vocabulary").with(signedIn(userId)))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.quizzes.length()").value(1))
             .andExpect(jsonPath("$.quizzes[0].id").value(vocabulary.id.toString()))
@@ -170,7 +170,7 @@ class QuizEndpointIntegrationTest(
 
     @Test
     fun `attempt records the selected owned choice and reveals the answer only after submission`() {
-        val user = createUser()
+        val userId = createUser()
         val quiz = createQuiz(GrammarTag.PARTICLE_OBJECT, approved = true)
         val choices = choiceIds(quiz.id)
         val selectedChoiceId = choices.first { !it.correct }.id
@@ -187,7 +187,7 @@ class QuizEndpointIntegrationTest(
                           "selectedChoiceId": "$selectedChoiceId"
                         }
                         """.trimIndent(),
-                    ).with(oidcUser(user.subject))
+                    ).with(signedIn(userId))
                     .with(csrf()),
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.isCorrect").value(false))
@@ -206,7 +206,7 @@ class QuizEndpointIntegrationTest(
                       AND selected_choice_id = :choiceId
                       AND NOT is_correct
                     """.trimIndent(),
-                ).param("userId", user.id)
+                ).param("userId", userId)
                 .param("quizId", quiz.id)
                 .param("choiceId", selectedChoiceId)
                 .query(Int::class.java)
@@ -216,18 +216,18 @@ class QuizEndpointIntegrationTest(
 
     @Test
     fun `attempt rejects another quiz choice and unavailable drafts without writes`() {
-        val user = createUser()
+        val userId = createUser()
         val approved = createQuiz(GrammarTag.PARTICLE_OBJECT, approved = true)
         val other = createQuiz(GrammarTag.SPACING, approved = true)
         val draft = createQuiz(GrammarTag.PARTICLE_TOPIC, approved = false)
 
         mockMvc
-            .perform(attemptRequest(user.subject, approved.id, choiceIds(other.id).first().id))
+            .perform(attemptRequest(userId, approved.id, choiceIds(other.id).first().id))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("invalid_choice"))
 
         mockMvc
-            .perform(attemptRequest(user.subject, draft.id, choiceIds(draft.id).first().id))
+            .perform(attemptRequest(userId, draft.id, choiceIds(draft.id).first().id))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("quiz_not_available"))
 
@@ -235,7 +235,7 @@ class QuizEndpointIntegrationTest(
             0,
             jdbcClient
                 .sql("SELECT count(*) FROM quiz_attempts WHERE user_id = :userId")
-                .param("userId", user.id)
+                .param("userId", userId)
                 .query(Int::class.java)
                 .single(),
         )
@@ -243,7 +243,7 @@ class QuizEndpointIntegrationTest(
 
     @Test
     fun `rejected drafts are never recommended or attemptable`() {
-        val user = createUser()
+        val userId = createUser()
         createQuiz(GrammarTag.PARTICLE_OBJECT, approved = true)
         val rejected = createQuiz(GrammarTag.PARTICLE_OBJECT, approved = false)
         commands.rejectDraft(rejected.id, QuizRejectionReason.WRONG_ANSWER, NOW.plusSeconds(2))
@@ -252,7 +252,7 @@ class QuizEndpointIntegrationTest(
             mockMvc
                 .perform(
                     get("$RECOMMEND_PATH?tags=particle_object")
-                        .with(oidcUser(user.subject)),
+                        .with(signedIn(userId)),
                 ).andExpect(status().isOk)
                 .andExpect(jsonPath("$.progress.totalCount").value(approvedQuizCount(GrammarTag.PARTICLE_OBJECT)))
                 .andReturn()
@@ -270,7 +270,7 @@ class QuizEndpointIntegrationTest(
         val rejectedChoices = choiceIds(rejected.id)
         listOf(rejectedChoices.single(StoredChoice::correct), rejectedChoices.first { !it.correct }).forEach { choice ->
             mockMvc
-                .perform(attemptRequest(user.subject, rejected.id, choice.id))
+                .perform(attemptRequest(userId, rejected.id, choice.id))
                 .andExpect(status().isNotFound)
                 .andExpect(jsonPath("$.error.code").value("quiz_not_available"))
                 .andExpect(jsonPath("$.correctChoiceId").doesNotExist())
@@ -280,7 +280,7 @@ class QuizEndpointIntegrationTest(
             0,
             jdbcClient
                 .sql("SELECT count(*) FROM quiz_attempts WHERE user_id = :userId")
-                .param("userId", user.id)
+                .param("userId", userId)
                 .query(Int::class.java)
                 .single(),
         )
@@ -293,17 +293,11 @@ class QuizEndpointIntegrationTest(
             .andExpect(status().isUnauthorized)
             .andExpect(jsonPath("$.error.code").value("unauthorized"))
 
+        val userId = createUser()
         mockMvc
             .perform(
                 get("$RECOMMEND_PATH?tags=not_allowed")
-                    .with(oidcUser("missing-${UUID.randomUUID()}")),
-            ).andExpect(status().isUnauthorized)
-
-        val user = createUser()
-        mockMvc
-            .perform(
-                get("$RECOMMEND_PATH?tags=not_allowed")
-                    .with(oidcUser(user.subject)),
+                    .with(signedIn(userId)),
             ).andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("invalid_request"))
 
@@ -312,7 +306,7 @@ class QuizEndpointIntegrationTest(
                 post(ATTEMPT_PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"quizId":"1","selectedChoiceId":"1"}""")
-                    .with(oidcUser(user.subject)),
+                    .with(signedIn(userId)),
             ).andExpect(status().isForbidden)
 
         listOf(
@@ -326,17 +320,17 @@ class QuizEndpointIntegrationTest(
                     post(ATTEMPT_PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)
-                        .with(oidcUser(user.subject))
+                        .with(signedIn(userId))
                         .with(csrf()),
                 ).andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.error.code").value("invalid_request"))
         }
     }
 
-    private fun createUser(): TestUser {
+    private fun createUser(): Long {
         val subject = "quiz-${UUID.randomUUID()}"
-        val user =
-            identityResolver.resolveOrCreate(
+        return identityResolver
+            .resolveOrCreate(
                 OidcIdentityProfile(
                     issuer = GOOGLE_ISSUER,
                     subject = subject,
@@ -345,8 +339,7 @@ class QuizEndpointIntegrationTest(
                     displayName = "Quiz endpoint test: $subject",
                     image = null,
                 ),
-            )
-        return TestUser(id = user.id, subject = subject)
+            ).id
     }
 
     private fun createQuiz(
@@ -426,33 +419,19 @@ class QuizEndpointIntegrationTest(
             }.list()
 
     private fun attemptRequest(
-        subject: String,
+        userId: Long,
         quizId: Long,
         choiceId: Long,
     ) = post(ATTEMPT_PATH)
         .contentType(MediaType.APPLICATION_JSON)
         .content("""{"quizId":"$quizId","selectedChoiceId":"$choiceId"}""")
-        .with(oidcUser(subject))
+        .with(signedIn(userId))
         .with(csrf())
-
-    private fun oidcUser(subject: String) =
-        oidcLogin().idToken { token ->
-            token
-                .issuer(GOOGLE_ISSUER)
-                .subject(subject)
-                .claim("email", "learner@example.com")
-                .claim("email_verified", true)
-        }
 
     private companion object {
         val NOW: Instant = Instant.parse("2026-07-25T08:00:00Z")
     }
 }
-
-private data class TestUser(
-    val id: Long,
-    val subject: String,
-)
 
 private data class EndpointQuizFixture(
     val id: Long,

@@ -36,7 +36,7 @@ class FakeRefreshTokenDeriver(
         }
 }
 
-/** Builds the unwired authentication classes on the real database and reads it back. */
+/** Builds the authentication classes on the real database with a controlled clock and keys and reads it back. */
 class AuthSessionFixture(
     private val jdbcClient: JdbcClient,
     private val transactionManager: PlatformTransactionManager,

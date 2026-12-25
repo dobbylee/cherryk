@@ -50,9 +50,6 @@ class OidcIdentityIntegrationTest(
 
         assertEquals(existing.id, resolved.id)
         assertEquals(userCountBefore, userRepository.count())
-        assertEquals(
-            existing.id,
-            identityResolver.findExisting(GOOGLE_ISSUER, subject)?.id,
-        )
+        assertEquals(existing.id, identityStore.findByIdentity(GOOGLE_ISSUER, subject)?.id)
     }
 }

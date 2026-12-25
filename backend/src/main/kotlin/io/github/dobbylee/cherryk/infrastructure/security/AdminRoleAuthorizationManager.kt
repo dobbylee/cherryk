@@ -12,10 +12,8 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 import java.util.function.Supplier
 
 /**
- * The admin role could not be read. The switch to token authentication (C1) maps this
- * to a 503. Without that mapping it leaves the security filters and is reported as an
- * unhandled 500, and access is still not allowed. It is deliberately not an
- * `AccessDeniedException`, which would hide the failure as a 403.
+ * The admin role could not be read. [AdminRoleFailureFilter] answers with a 503. It is
+ * deliberately not an `AccessDeniedException`, which would hide the failure as a 403.
  */
 class AdminRoleUnavailableException(
     cause: DataAccessException,

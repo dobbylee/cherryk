@@ -22,18 +22,21 @@ import {
 
 describe("Spring migration API fixtures", () => {
   it("remain valid examples of every public v1 contract", () => {
-    expect(fixtures.version).toBe(5);
+    expect(fixtures.version).toBe(6);
     expect(
       LearningRhythmResponseSchema.parse(fixtures.learningRhythmResponse),
     ).toEqual(fixtures.learningRhythmResponse);
     expect(ApiErrorSchema.parse(fixtures.apiError)).toEqual(fixtures.apiError);
+    expect(MeResponseSchema.parse(fixtures.meResponse)).toEqual(
+      fixtures.meResponse,
+    );
     // Backends that predate account profiles omit the last two fields.
-    expect(MeResponseSchema.parse(fixtures.meResponse)).toEqual({
-      user: {
-        timeZone: null,
-        onboardingRequired: false,
-        ...fixtures.meResponse.user,
-      },
+    expect(
+      MeResponseSchema.parse({
+        user: { id: "1", displayName: "Cherry", level: "beginner" },
+      }),
+    ).toEqual({
+      user: { ...fixtures.meResponse.user, timeZone: null },
     });
     expect(CorrectionInputSchema.parse(fixtures.correctionRequest)).toEqual(
       fixtures.correctionRequest,

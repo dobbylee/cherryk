@@ -1,0 +1,5 @@
+# Read in addition to the main application.yml and wins over it. Tests that start
+# without keys override this value with an empty one.
+cherryk:
+  security:
+    auth-keys: "test:Y2hlcnJ5ay10ZXN0LWF1dGgta2V5LTMyLWJ5dGVzISE"

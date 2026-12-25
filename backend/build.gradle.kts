@@ -50,6 +50,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    // Library only: the starter would auto-configure the resource server DSL, which skips CSRF checks.
+    implementation("org.springframework.security:spring-security-oauth2-resource-server")
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("io.prometheus:prometheus-metrics-exporter-httpserver")
     // Core SDK only: the Spring starter would collect request data by default.

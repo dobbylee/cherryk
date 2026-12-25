@@ -52,11 +52,6 @@ interface OidcIdentityStore {
 
 interface OidcIdentityResolver {
     fun resolveOrCreate(profile: OidcIdentityProfile): AuthenticatedUser
-
-    fun findExisting(
-        issuer: String,
-        subject: String,
-    ): AuthenticatedUser?
 }
 
 class OidcIdentityException(
@@ -89,17 +84,6 @@ class OidcIdentityService(
         val user = store.createUser(profile.copy(email = normalizedEmail), now)
         store.createIdentity(profile.issuer, profile.subject, user.id, now)
         return user
-    }
-
-    @Transactional(readOnly = true)
-    override fun findExisting(
-        issuer: String,
-        subject: String,
-    ): AuthenticatedUser? {
-        if (issuer != GOOGLE_ISSUER || subject.isBlank()) {
-            return null
-        }
-        return store.findByIdentity(issuer, subject)
     }
 
     private fun validate(profile: OidcIdentityProfile) {
