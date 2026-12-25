@@ -42,6 +42,10 @@ spring:
 
 server:
   forward-headers-strategy: framework
+  tomcat:
+    # The largest accepted request. A 401 is sent before an upload is read, and with the
+    # default 2MB Tomcat then closes the connection, which a proxy may turn into a 502.
+    max-swallow-size: 6MB
   servlet:
     session:
       cookie:

@@ -5,8 +5,12 @@ import io.github.dobbylee.cherryk.support.TestBrowser
 import io.github.dobbylee.cherryk.support.TokenAuthIntegrationTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
+import org.springframework.session.Session
+import org.springframework.session.SessionRepository
+import java.util.Base64
 import java.util.UUID
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -16,7 +20,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** What a Google login leaves behind once the provider has confirmed the learner. */
-class SignInIntegrationTest : TokenAuthIntegrationTest() {
+class SignInIntegrationTest(
+    @Autowired sessionRepository: SessionRepository<*>,
+) : TokenAuthIntegrationTest() {
+    @Suppress("UNCHECKED_CAST")
+    private val servletSessions = sessionRepository as SessionRepository<Session>
+
     @Test
     fun `a login opens a device session that refreshes and signs out`() {
         val browser = TestBrowser(port)
@@ -81,6 +90,34 @@ class SignInIntegrationTest : TokenAuthIntegrationTest() {
         } finally {
             jdbcClient.sql("DELETE FROM spring_session WHERE primary_id IN (:ids)").param("ids", ids.values).update()
         }
+    }
+
+    @Test
+    fun `a login ends the old session of the browser even when it belongs to someone else`() {
+        val session = servletSessions.createSession()
+        servletSessions.save(session)
+        try {
+            val browser = TestBrowser(port)
+            browser.setCookie("CHERRYK_SESSION", Base64.getEncoder().encodeToString(session.id.toByteArray()), "/")
+
+            browser.login()
+
+            assertNull(servletSessions.findById(session.id))
+            assertNotNull(browser.cookie("CHERRYK_ACCESS"))
+        } finally {
+            servletSessions.deleteById(session.id)
+        }
+    }
+
+    @Test
+    fun `a login succeeds with an old session cookie that cannot be looked up`() {
+        val browser = TestBrowser(port)
+        browser.setCookie("CHERRYK_SESSION", "AA==", "/")
+
+        browser.login()
+
+        assertEquals(200, browser.get("/api/v1/auth/me").statusCode())
+        assertEquals(1, authSessions(userId()))
     }
 
     @Test

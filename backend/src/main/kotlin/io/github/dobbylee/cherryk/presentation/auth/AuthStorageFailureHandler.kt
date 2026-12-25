@@ -10,18 +10,22 @@ import org.springframework.transaction.TransactionException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
+/** Put on a controller to answer database failures with [AuthStorageFailureHandler]. */
+@Target(AnnotationTarget.CLASS)
+annotation class AnswersAuthStorageFailures
+
 /**
  * The status tells the browser whether a refresh may have happened: it retries once
  * after any 5xx except 503, soon enough for the server to repeat the same new token.
  */
-@RestControllerAdvice(assignableTypes = [SessionController::class])
-class SessionExceptionHandler {
+@RestControllerAdvice(annotations = [AnswersAuthStorageFailures::class])
+class AuthStorageFailureHandler {
     /** Nothing was changed. */
     @ExceptionHandler(DataAccessException::class, TransactionException::class)
     fun unavailable(): ResponseEntity<ApiErrorResponse> =
         errorResponse(HttpStatus.SERVICE_UNAVAILABLE, "auth_unavailable")
 
-    /** The token may already be rotated. Without a retry the learner would have to sign in again. */
+    /** The change may already be stored. A refresh must be retried, or the learner has to sign in again. */
     @ExceptionHandler(UnconfirmedCommitException::class)
     fun unconfirmed(): ResponseEntity<ApiErrorResponse> = errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "server_error")
 

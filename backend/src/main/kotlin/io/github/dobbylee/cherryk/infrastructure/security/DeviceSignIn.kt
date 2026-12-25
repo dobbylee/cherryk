@@ -12,7 +12,6 @@ import io.github.dobbylee.cherryk.platform.web.AuthCookies
 import io.github.dobbylee.cherryk.platform.web.endServletSession
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.security.authentication.AuthenticationServiceException
 import org.springframework.security.authentication.BadCredentialsException
@@ -51,7 +50,7 @@ class DeviceSignIn(
             result as? SignInResult.SignedIn
                 ?: throw BadCredentialsException("The account was deleted during the sign-in.")
 
-        endOldSession(request)
+        request.endServletSession()
         authCookies.addSignedIn(
             response,
             accessToken = accessTokens.issue(signedIn.session.userId, signedIn.session.sessionId).value,
@@ -59,22 +58,6 @@ class DeviceSignIn(
         )
         metrics.record(SignInOutcome.SUCCEEDED)
         redirectStrategy.sendRedirect(request, response, "/")
-    }
-
-    /**
-     * Ends a session from before the token sign-in. Nothing accepts such a session any
-     * more, so a failure must not undo the sign-in that is already stored.
-     */
-    private fun endOldSession(request: HttpServletRequest) {
-        try {
-            request.endServletSession()
-        } catch (exception: RuntimeException) {
-            logger.warn("An old session could not be ended ({}).", exception.javaClass.simpleName)
-        }
-    }
-
-    private companion object {
-        val logger = LoggerFactory.getLogger(DeviceSignIn::class.java)
     }
 }
 

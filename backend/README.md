@@ -405,7 +405,7 @@ CHERRYK_MAINTENANCE_BYPASS_TOKEN=<at least 32 random characters>
 ```
 
 Write-frozen mode blocks the complete public `/api/v1` and `/api/auth` trees because
-OAuth callbacks and authenticated reads may update identity or session state.
+logins and token refreshes write identity and device session records.
 Spring health remains available. A missing or short bypass token fails closed.
 
 Operator requests may send the protected token as

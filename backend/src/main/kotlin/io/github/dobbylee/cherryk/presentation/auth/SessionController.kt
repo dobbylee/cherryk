@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController
  * requests below `/api/auth`, so a principal here always comes from a Bearer token.
  */
 @RestController
+@AnswersAuthStorageFailures
 @RequestMapping("/api/auth")
 class SessionController(
     private val sessions: AuthSessionService,

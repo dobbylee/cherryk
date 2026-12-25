@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.platform.web
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletRequestWrapper
 import jakarta.servlet.http.HttpSession
+import org.slf4j.LoggerFactory
 import org.springframework.web.util.WebUtils
 
 /**
@@ -30,7 +31,17 @@ class SessionlessRequest(
     private fun noSessions() = IllegalStateException("Servlet sessions are not used.")
 }
 
-/** Ends the session a browser may still have from before the token sign-in. */
+/**
+ * Ends the session a browser may still have from before the token sign-in. Nothing
+ * accepts such a session any more, so a failure is only logged: the sign-in or sign-out
+ * that calls this is already stored and must be answered.
+ */
 fun HttpServletRequest.endServletSession() {
-    WebUtils.getNativeRequest(this, SessionlessRequest::class.java)?.endHiddenSession()
+    try {
+        WebUtils.getNativeRequest(this, SessionlessRequest::class.java)?.endHiddenSession()
+    } catch (exception: RuntimeException) {
+        logger.warn("An old session could not be ended ({}).", exception.javaClass.simpleName)
+    }
 }
+
+private val logger = LoggerFactory.getLogger(SessionlessRequest::class.java)

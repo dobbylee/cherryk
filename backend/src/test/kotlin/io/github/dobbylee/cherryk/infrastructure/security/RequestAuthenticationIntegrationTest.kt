@@ -18,6 +18,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.context.ApplicationContext
 import org.springframework.http.HttpMethod
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping
+import java.net.Socket
 import java.net.http.HttpRequest
 import java.time.Duration
 import kotlin.test.assertContains
@@ -239,22 +240,30 @@ class RequestAuthenticationIntegrationTest(
     }
 
     @Test
-    fun `an upload with an expired token is answered before its body is read`() {
+    fun `an upload with an expired token is a 401 that keeps the connection open`() {
         val device = signIn()
         clock.advance(Duration.ofMinutes(15))
-        val upload = HttpRequest.BodyPublishers.ofByteArray(ByteArray(5 * 1024 * 1024))
+        val upload = ByteArray(5 * 1024 * 1024)
+        val headers =
+            "Host: localhost\r\nCookie: CHERRYK_ACCESS=${device.accessToken}; XSRF-TOKEN=a\r\nX-XSRF-TOKEN: a\r\n" +
+                "Content-Type: multipart/form-data; boundary=x\r\nContent-Length: ${upload.size}\r\n\r\n"
 
-        val reply =
-            send(
-                "POST",
-                "/api/v1/ocr/extract",
-                device.accessCookie + CSRF_COOKIE,
-                CSRF_HEADER + mapOf("Content-Type" to "multipart/form-data; boundary=x"),
-                upload,
-            )
-
-        assertEquals(401, reply.status)
-        assertEquals(UNAUTHORIZED, reply.body)
+        // Like a proxy: sends the whole body before it reads, then reuses the connection.
+        Socket("localhost", port).use { socket ->
+            socket.soTimeout = 10_000
+            val answers = socket.getInputStream().bufferedReader()
+            repeat(2) {
+                socket.getOutputStream().apply {
+                    write("POST /api/v1/ocr/extract HTTP/1.1\r\n$headers".toByteArray())
+                    write(upload)
+                    flush()
+                }
+                val head = generateSequence { answers.readLine() }.takeWhile(String::isNotEmpty).toList()
+                assertContains(head.first(), " 401")
+                assertContains(head, "Content-Length: ${UNAUTHORIZED.length}")
+                assertEquals(UNAUTHORIZED, UNAUTHORIZED.map { answers.read().toChar() }.joinToString(""))
+            }
+        }
     }
 
     @Test

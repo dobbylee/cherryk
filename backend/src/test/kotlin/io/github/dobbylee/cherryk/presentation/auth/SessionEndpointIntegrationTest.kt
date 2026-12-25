@@ -300,7 +300,10 @@ class SessionEndpointIntegrationTest(
 
         assertEquals("""{"user":null}""", send("GET", "/api/v1/auth/me", cookie).body)
         assertEquals(200, send("GET", "/api/v1/auth/me", cookie + device.accessCookie).status)
-        assertEquals(204, post("/api/auth/refresh", cookie + device.refreshCookie).status)
+        val refreshed = post("/api/auth/refresh", cookie + device.refreshCookie)
+        assertEquals(204, refreshed.status)
+        assertLoggedOut(post("/api/auth/logout", cookie + mapOf(REFRESH to refreshed.cookie(REFRESH)!!)), "logout")
+        assertEquals(0, authSessions(device.session.userId))
         assertEquals(emptyList(), reportedErrors())
     }
 
