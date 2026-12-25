@@ -4,22 +4,25 @@ import { DownloadDataButton } from "@/app/_components/download-data-button";
 import { LogoMark } from "@/app/_components/icons";
 import { LoadingPage } from "@/app/_components/loading-page";
 import { SessionUnavailable } from "@/app/_components/session-unavailable";
+import { CancelSection } from "./_components/cancel-section";
+import { DeletionConfirmation } from "./_components/deletion-confirmation";
 import { OnboardingForm } from "./_components/onboarding-form";
-import { Under14Confirmation } from "./_components/under-14-confirmation";
 import { useOnboarding } from "./_hooks/use-onboarding";
 
 export default function OnboardingPage() {
   const onboarding = useOnboarding();
   const {
+    cancelOnboarding,
+    deletionReason,
     endSessionOn401,
     handleLogout,
     isSaving,
     message,
     onboardingUser,
     refresh,
+    returnedFrom,
     returnToForm,
     status,
-    step,
   } = onboarding;
 
   if (!onboardingUser) {
@@ -32,6 +35,8 @@ export default function OnboardingPage() {
       <LoadingPage message="Preparing your account..." />
     );
   }
+
+  const isBusy = status === "loading" || isSaving;
 
   return (
     <main className="app-shell">
@@ -46,7 +51,7 @@ export default function OnboardingPage() {
           </span>
           <button
             className="button-quiet"
-            disabled={status === "loading" || isSaving}
+            disabled={isBusy}
             onClick={() => void handleLogout()}
             type="button"
           >
@@ -60,7 +65,8 @@ export default function OnboardingPage() {
             Welcome, {onboardingUser.displayName || "Learner"}
           </h1>
           <p className="page-description mt-3 max-w-2xl">
-            Tell us a little about yourself. You only need to do this once.
+            Tell us a little about yourself. New accounts that don’t finish this
+            step are deleted after about a day.
           </p>
         </div>
 
@@ -71,8 +77,11 @@ export default function OnboardingPage() {
         ) : null}
 
         <div className="surface-card-elevated p-5 sm:p-8">
-          {step === "under-14" ? (
-            <Under14Confirmation onBack={returnToForm} />
+          {deletionReason ? (
+            <DeletionConfirmation
+              onBack={returnToForm}
+              reason={deletionReason}
+            />
           ) : (
             <OnboardingForm onboarding={onboarding} />
           )}
@@ -93,6 +102,14 @@ export default function OnboardingPage() {
           </div>
           <DownloadDataButton endSessionOn401={endSessionOn401} />
         </section>
+
+        {deletionReason ? null : (
+          <CancelSection
+            disabled={isBusy}
+            focusOnMount={returnedFrom === "cancel"}
+            onCancel={cancelOnboarding}
+          />
+        )}
       </div>
     </main>
   );

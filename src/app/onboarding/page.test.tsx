@@ -92,18 +92,29 @@ describe("OnboardingPage", () => {
     expect(requests.map(({ route }) => route)).toEqual([ME, ONBOARDING]);
   });
 
-  it("announces the updated legal documents without asking for consent", async () => {
+  it("asks to agree only to the terms and names both documents", async () => {
     await openForm();
-    const notice = screen.getByText(/We’ve updated our/);
-    expect(notice.textContent).toBe(
-      "We’ve updated our Privacy Notice and Terms of Service.",
+    const agreement = screen.getByText(/By continuing, you agree/);
+    expect(agreement.textContent).toBe(
+      "By continuing, you agree to our Terms of Service.",
     );
-    expect(
-      [...notice.querySelectorAll("a")].map((link) =>
-        link.getAttribute("href"),
-      ),
-    ).toEqual(["/privacy", "/terms"]);
+    expect(agreement.querySelector("a")?.getAttribute("href")).toBe("/terms");
+    const notice = screen.getByText(/explains how we use your data/);
+    expect(notice.textContent).toBe(
+      "Our Privacy Notice explains how we use your data. We recently updated both documents.",
+    );
+    expect(notice.querySelector("a")?.getAttribute("href")).toBe("/privacy");
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("limits the automatic deletion to new accounts", async () => {
+    await openForm();
+    // The page cannot tell a new account from one that existed before.
+    expect(
+      screen.getByText(
+        /New accounts that don’t finish this step are deleted after about a day\./,
+      ),
+    ).toBeTruthy();
   });
 
   it("asks for an age answer instead of assuming one", async () => {
@@ -174,6 +185,49 @@ describe("OnboardingPage", () => {
       { confirmation: "DELETE" },
     ]);
     expect(requestsTo(ONBOARDING)).toEqual([]);
+  });
+
+  it("cancels only after a confirmation and keeps the answers on the way back", async () => {
+    await openForm();
+    choose("I am 14 or older");
+    press("Cancel and delete account");
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Cancel and delete your account?" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Cancel and delete account" }),
+    ).toBeNull();
+
+    press("Keep my account");
+    const cancel = screen.getByRole("button", {
+      name: "Cancel and delete account",
+    });
+    expect(document.activeElement).toBe(cancel);
+    expect(
+      screen.getByRole("radio", { name: "I am 14 or older" }),
+    ).toHaveProperty("checked", true);
+    expect(requests.map(({ route }) => route)).toEqual([ME]);
+
+    fireEvent.click(cancel);
+    press("Permanently delete my account");
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
+    expect(requestsTo(DELETION).map(({ body }) => body)).toEqual([
+      { confirmation: "DELETE" },
+    ]);
+    expect(requestsTo(LOGOUT)).toEqual([]);
+  });
+
+  it("does not call a 500 a failure when canceling", async () => {
+    answers[DELETION] = failure(500);
+    await openForm();
+    press("Cancel and delete account");
+    answers[ME] = failure(503);
+    press("Permanently delete my account");
+    expect(await screen.findByText(/We couldn’t confirm whether/)).toBeTruthy();
+    answers[ME] = () => Response.json({ user: null });
+    press("Check again");
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
+    expect(requestsTo(DELETION)).toHaveLength(1);
   });
 
   it.each([

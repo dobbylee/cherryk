@@ -21,21 +21,21 @@ export function OnboardingForm({
     handleSubmit,
     isSaving,
     level,
+    returnedFrom,
     setAge,
     setLevel,
     setTimeZone,
     status,
-    step,
     timeZone,
   } = onboarding;
   const isBusy = isSaving || status === "loading";
   const firstAgeRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (step === "form-again") {
+    if (returnedFrom === "under-14") {
       firstAgeRef.current?.focus();
     }
-  }, [step]);
+  }, [returnedFrom]);
 
   return (
     <form
@@ -78,6 +78,13 @@ export function OnboardingForm({
         <div aria-live="polite">
           {error ? <p className="status-error mb-3">{error}</p> : null}
         </div>
+        <p className="mb-3 text-sm leading-6 text-[var(--foreground-soft)]">
+          By continuing, you agree to our{" "}
+          <Link className="text-link" href="/terms">
+            Terms of Service
+          </Link>
+          .
+        </p>
         <button
           className="button-primary w-full sm:w-fit sm:min-w-44"
           disabled={isBusy}
@@ -93,18 +100,11 @@ export function OnboardingForm({
           )}
         </button>
         <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
-          We’ve updated our{" "}
+          Our{" "}
           <Link className="text-link" href="/privacy">
             Privacy Notice
           </Link>{" "}
-          and{" "}
-          <Link className="text-link" href="/terms">
-            Terms of Service
-          </Link>
-          .
-        </p>
-        <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
-          You can change your level and time zone later in Settings.
+          explains how we use your data. We recently updated both documents.
         </p>
       </div>
     </form>

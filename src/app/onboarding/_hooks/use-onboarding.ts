@@ -9,6 +9,7 @@ import { describeSettingsError } from "@/lib/settingsError";
 import { browserTimeZone } from "@/lib/timeZones";
 
 export type AgeAnswer = "14_or_older" | "under_14";
+type DeletionReason = "under-14" | "cancel";
 
 export function useOnboarding() {
   const router = useRouter();
@@ -17,7 +18,11 @@ export function useOnboarding() {
   const [chosenLevel, setLevel] = useState<UserLevel | null>(null);
   const [chosenTimeZone, setTimeZone] = useState<string | null>(null);
   const [age, setAge] = useState<AgeAnswer | null>(null);
-  const [step, setStep] = useState<"form" | "under-14" | "form-again">("form");
+  const [deletionReason, setDeletionReason] = useState<DeletionReason | null>(
+    null,
+  );
+  // Where the keyboard focus belongs after going back to the form.
+  const [returnedFrom, setReturnedFrom] = useState<DeletionReason | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,11 +36,15 @@ export function useOnboarding() {
     }
   }, [router, status]);
 
+  function askToDelete(reason: DeletionReason) {
+    setError(null);
+    setDeletionReason(reason);
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (age === "under_14") {
-      setError(null);
-      setStep("under-14");
+      askToDelete("under-14");
       return;
     }
     if (isSaving || !timeZone || !age) {
@@ -59,6 +68,8 @@ export function useOnboarding() {
   return {
     ...session,
     age,
+    cancelOnboarding: () => askToDelete("cancel"),
+    deletionReason,
     error,
     handleLogout: async () => {
       if (await signOut()) {
@@ -68,15 +79,18 @@ export function useOnboarding() {
     handleSubmit,
     isSaving,
     level,
-    /** Clears the answer, so the wrong one is not sent again by accident. */
+    returnedFrom,
     returnToForm: () => {
-      setAge(null);
-      setStep("form-again");
+      if (deletionReason === "under-14") {
+        // The wrong answer must not be sent again by accident.
+        setAge(null);
+      }
+      setReturnedFrom(deletionReason);
+      setDeletionReason(null);
     },
     setAge,
     setLevel,
     setTimeZone,
-    step,
     timeZone,
   };
 }
