@@ -2,6 +2,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/app/_components/icons";
 
+/**
+ * Shown on the privacy notice and the terms, which change together in this release.
+ * Set it to the deployment date, for example "January 5, 2027". A test fails until then.
+ */
+export const POLICY_EFFECTIVE_DATE = "date to be set at release";
+
 export function PolicyPage({
   children,
   description,

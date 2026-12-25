@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { POLICY_EFFECTIVE_DATE } from "@/app/_components/policy-page";
 import { SiteFooter } from "@/app/_components/site-footer";
 import PrivacyPage from "@/app/privacy/page";
 import TermsPage from "@/app/terms/page";
@@ -12,6 +13,12 @@ describe("legal pages and footer", () => {
     expect(markup).toContain('href="/terms"');
     expect(markup).toContain("© 2026 CherryK");
     expect(markup).toContain('aria-label="Legal"');
+  });
+
+  it("shows a real effective date", () => {
+    expect(POLICY_EFFECTIVE_DATE).toMatch(
+      /^(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}$/,
+    );
   });
 
   it("describes the implemented account, OCR, AI, analytics, and retention boundaries", () => {
@@ -49,7 +56,7 @@ describe("legal pages and footer", () => {
     expect(markup).toContain('href="mailto:compliance@sentry.io"');
     expect(markup).toContain("Google Workspace");
     expect(markup).toContain("PostgreSQL database");
-    expect(markup).toContain("Effective December 25, 2026");
+    expect(markup).toContain(`Effective ${POLICY_EFFECTIVE_DATE}`);
     expect(markup).toContain(
       "retained on OCI in the Chuncheon region for no more than 7 days",
     );
@@ -65,16 +72,58 @@ describe("legal pages and footer", () => {
       "the restored data is deleted as soon as the check ends",
     );
     expect(markup).toContain("OCI PostgreSQL storage is required");
-    expect(markup).toContain("90 days after the last activity");
     expect(markup).toContain("completes a valid request within 30 days");
     expect(markup).toContain('href="mailto:admin@cherryk.kr"');
+  });
+
+  it("describes sign-in cookies, devices, security events, and their retention", () => {
+    const markup = renderToStaticMarkup(<PrivacyPage />);
+
+    for (const cookie of [
+      "CHERRYK_ACCESS",
+      "CHERRYK_REFRESH",
+      "CHERRYK_OAUTH",
+      "XSRF-TOKEN",
+    ]) {
+      expect(markup).toContain(`<code>${cookie}</code>`);
+    }
+    expect(markup).toContain("expire 90 days after the last renewal");
+    expect(markup).toContain("expires after 10 minutes");
+    expect(markup).toContain(
+      "do not include your IP address or the full browser user agent",
+    );
+    expect(markup).toContain("a device expires 90 days after its last use");
+    expect(markup).toContain("Security events:</strong> up to 90 days");
+    expect(markup).toContain(
+      "expire 90 days after your last activity with that method",
+    );
+    expect(markup).not.toMatch(/session cookie/i);
+  });
+
+  it("describes the age requirement and account controls in Settings", () => {
+    const privacy = renderToStaticMarkup(<PrivacyPage />);
+    const terms = renderToStaticMarkup(<TermsPage />);
+
+    expect(privacy).toContain("when you confirmed that you are 14 or older");
+    expect(privacy).toContain("not your date of birth");
+    expect(privacy).toContain("download a copy of your account");
+    expect(privacy).toContain("You can delete your account in Settings");
+    expect(privacy).toContain("deleted data can remain in backups until then");
+    expect(privacy).toContain(
+      "an account deleted after that backup was made could reappear",
+    );
+    expect(privacy).toContain("about 24 hours after your last activity");
+    expect(terms).toContain("about 24 hours after your last activity");
+    expect(privacy).not.toContain("currently the only way");
+    expect(terms).toContain("You must be 14 or older to use CherryK");
+    expect(terms).toContain("can delete your account in Settings");
   });
 
   it("states the service rules and generated-output limitations", () => {
     const markup = renderToStaticMarkup(<TermsPage />);
 
     expect(markup).toContain("Terms of Service");
-    expect(markup).toContain("Effective December 24, 2026");
+    expect(markup).toContain(`Effective ${POLICY_EFFECTIVE_DATE}`);
     expect(markup).toContain("AI and OCR limitations");
     expect(markup).toContain('href="/privacy"');
     expect(markup).toContain('href="mailto:admin@cherryk.kr"');

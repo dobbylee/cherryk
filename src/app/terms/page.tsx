@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PolicyPage, PolicySection } from "@/app/_components/policy-page";
+import {
+  POLICY_EFFECTIVE_DATE,
+  PolicyPage,
+  PolicySection,
+} from "@/app/_components/policy-page";
 
 export const metadata: Metadata = {
   title: "Terms",
@@ -11,7 +15,7 @@ export default function TermsPage() {
   return (
     <PolicyPage
       description="These terms describe the basic rules for using CherryK and the limits of its OCR, correction, and practice features."
-      effectiveDate="December 24, 2026"
+      effectiveDate={POLICY_EFFECTIVE_DATE}
       eyebrow="Using CherryK"
       title="Terms of Service"
     >
@@ -26,10 +30,18 @@ export default function TermsPage() {
 
       <PolicySection title="Your account">
         <p>
+          You must be 14 or older to use CherryK. When you set up your account,
+          we ask you to confirm this and to agree to these terms. If you tell us
+          that you are under 14, we delete the account. If you do not finish
+          setting up a new account, we delete it automatically about 24 hours
+          after your last activity.
+        </p>
+        <p>
           You are responsible for access to your Google account and for activity
           performed through your CherryK session. Do not share or misuse another
-          person&apos;s account. Contact us if you believe your account has been
-          accessed without permission.
+          person&apos;s account. You can see your signed-in devices in Settings
+          and sign out any that you do not recognize. Contact us if you believe
+          your account has been accessed without permission.
         </p>
       </PolicySection>
 
@@ -81,8 +93,9 @@ export default function TermsPage() {
 
       <PolicySection title="Ending use">
         <p>
-          You may stop using CherryK at any time and may request deletion of
-          your account data. We may suspend or end access for a serious or
+          You may stop using CherryK at any time and can delete your account in
+          Settings. Deletion cannot be undone, so download your data first if
+          you want to keep a copy. We may suspend or end access for a serious or
           repeated breach of these terms, subject to applicable law.
         </p>
       </PolicySection>
@@ -101,8 +114,9 @@ export default function TermsPage() {
         <p>
           We may update these terms as the service changes. The effective date
           at the top of this page will be updated, and material changes will be
-          communicated through the service when appropriate. Continuing to use
-          CherryK after updated terms take effect means you accept them.
+          communicated through the service when appropriate. If you agreed to an
+          earlier version, continuing to use CherryK after updated terms take
+          effect means you accept the update.
         </p>
       </PolicySection>
 

@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
-import { PolicyPage, PolicySection } from "@/app/_components/policy-page";
+import {
+  POLICY_EFFECTIVE_DATE,
+  PolicyPage,
+  PolicySection,
+} from "@/app/_components/policy-page";
 
 export const metadata: Metadata = {
   title: "Privacy",
@@ -10,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <PolicyPage
       description="This notice explains what CherryK processes when you sign in, use handwriting OCR, request a correction, practice a quiz, or contact us."
-      effectiveDate="December 25, 2026"
+      effectiveDate={POLICY_EFFECTIVE_DATE}
       eyebrow="Your data"
       title="Privacy Notice"
     >
@@ -28,13 +32,21 @@ export default function PrivacyPage() {
           <li>
             <strong>Account data:</strong> your Google account identifier,
             display name, email address, email verification status, profile
-            image, and the information needed to maintain your signed-in
-            session. CherryK also records your learner level and last sign-in
-            time.
+            image, and the information needed to keep you signed in. CherryK
+            also records the learner level and time zone you choose, when you
+            confirmed that you are 14 or older, and when you were last active.
+          </li>
+          <li>
+            <strong>Signed-in devices and security events:</strong> the browser
+            and operating system name of each device you sign in on, when it
+            signed in and was last used, and the type and time of account events
+            such as sign-ins, sign-outs, and data downloads. These records do
+            not include your IP address or the full browser user agent.
           </li>
           <li>
             <strong>Learning content:</strong> Korean text you type or confirm
-            after OCR, correction results and explanations, identified learning
+            after OCR, correction results and explanations, how each mistake is
+            classified (for example, as a particle or spacing mistake), learning
             tags, quiz answers and progress, and the times of completed learning
             activities. Your browser’s time zone is used to calculate local
             learning days and streaks.
@@ -68,12 +80,42 @@ export default function PrivacyPage() {
 
       <PolicySection title="Why we process it">
         <p>
-          We process this information to authenticate your account, provide the
+          We process this information to authenticate your account, check the
+          age requirement, let you manage your signed-in devices, provide the
           OCR or correction you request, show reviewed practice, remember
           learning progress, enforce usage limits, respond to your messages and
-          privacy requests, secure the service, find and fix errors, and
-          understand aggregate website reliability and use. We do not sell your
-          personal data.
+          privacy requests, secure accounts and the service, find and fix
+          errors, and understand aggregate website reliability and use. We do
+          not sell your personal data.
+        </p>
+      </PolicySection>
+
+      <PolicySection title="Cookies">
+        <p>
+          CherryK uses the following cookies to sign you in and protect your
+          requests. It does not use advertising cookies.
+        </p>
+        <ul>
+          <li>
+            <strong>Sign-in cookies</strong> (<code>CHERRYK_ACCESS</code> and
+            {` `}
+            <code>CHERRYK_REFRESH</code>) keep your device signed in. They are
+            renewed while you use CherryK and expire 90 days after the last
+            renewal. Signing out removes them.
+          </li>
+          <li>
+            <strong>Sign-in request cookie</strong> (<code>CHERRYK_OAUTH</code>)
+            protects a Google sign-in in progress and expires after 10 minutes.
+          </li>
+          <li>
+            <strong>Request protection cookie</strong> (<code>XSRF-TOKEN</code>)
+            helps us check that a request comes from CherryK pages. It ends with
+            your browser session.
+          </li>
+        </ul>
+        <p>
+          You can block cookies in your browser, but you cannot sign in without
+          them.
         </p>
       </PolicySection>
 
@@ -92,10 +134,10 @@ export default function PrivacyPage() {
               <strong>Purpose and data:</strong> Oracle Cloud Infrastructure
               hosts CherryK&apos;s Nginx, Spring backend, and PostgreSQL
               database. Each authentication or API request can include account
-              claims, session cookies, IP and request metadata, OCR images,
+              claims, sign-in cookies, IP and request metadata, OCR images,
               correction text, or quiz requests. PostgreSQL stores account,
-              identity, session, correction, quiz, learning-progress, and usage
-              records.
+              identity, role, signed-in device, security event, correction,
+              quiz, learning-progress, and usage records.
             </dd>
             <dd>
               <strong>Timing and method:</strong> each authentication and API
@@ -181,7 +223,7 @@ export default function PrivacyPage() {
             <dd>
               <strong>Purpose and data:</strong> frontend delivery and
               same-origin routing to the CherryK backend. Vercel transiently
-              handles request IP, headers, path, session cookie, and request
+              handles request IP, headers, path, sign-in cookies, and request
               content such as correction text or an OCR image. Anonymous
               analytics use page, referrer, approximate location (country,
               region, and city), device, OS, browser, and event time and are not
@@ -262,12 +304,32 @@ export default function PrivacyPage() {
       <PolicySection title="How long we keep data">
         <ul>
           <li>
-            <strong>Sessions:</strong> 90 days after the last activity, unless
-            you sign out earlier.
+            <strong>Signed-in devices:</strong> a device expires 90 days after
+            its last use and is deleted shortly afterwards. Signing out deletes
+            it right away. While a device stays signed in, one-way hashes of its
+            used sign-in tokens are kept for up to 90 days to detect stolen
+            tokens.
           </li>
           <li>
-            <strong>Account, learning, and usage records:</strong> until a
-            verified account-deletion request is completed.
+            <strong>Records from our earlier sign-in method:</strong> these
+            include your Google account details. They are deleted when you sign
+            in again or delete your account. Otherwise they expire 90 days after
+            your last activity with that method and are deleted shortly
+            afterwards.
+          </li>
+          <li>
+            <strong>Security events:</strong> up to 90 days.
+          </li>
+          <li>
+            <strong>Account, learning, and usage records:</strong> until you
+            delete your account in Settings or we complete a verified deletion
+            request.
+          </li>
+          <li>
+            <strong>Unfinished accounts:</strong> if you do not finish setting
+            up a new account, we delete it and its data automatically about 24
+            hours after your last activity. You can also cancel the setup to
+            delete it right away.
           </li>
           <li>
             <strong>OCR originals:</strong> processed in memory for the request
@@ -291,25 +353,43 @@ export default function PrivacyPage() {
 
       <PolicySection title="Deletion and destruction">
         <p>
-          Send a request to the privacy contact above. After verifying control
-          of the account, CherryK completes a valid request within 30 days by
-          permanently deleting the account and linked learning and usage records
-          from the active database. Support messages are deleted separately once
-          they are no longer needed. OpenAI, CLOVA, Vercel, and Sentry records
-          follow the retention terms stated above. OCI backup data is isolated
-          from ordinary use and expires within 7 days. It is restored only for
-          disaster recovery, for a legal requirement, or to confirm that a
-          backup can be recovered. A recovery check runs in an isolated
-          temporary environment on OCI in the same region, and the restored data
-          is deleted as soon as the check ends.
+          You can delete your account in Settings at any time. This permanently
+          deletes the account and its linked learning, usage, signed-in device,
+          and security event records from the active database right away. It
+          cannot be undone.
+        </p>
+        <p>
+          You can also send a deletion request to the privacy contact above.
+          After verifying control of the account, CherryK completes a valid
+          request within 30 days by deleting the same records.
+        </p>
+        <p>
+          Support messages are deleted separately once they are no longer
+          needed. OpenAI, CLOVA, Vercel, and Sentry records follow the retention
+          terms stated above. OCI backup data is isolated from ordinary use and
+          expires within 7 days, so deleted data can remain in backups until
+          then. It is restored only for disaster recovery, for a legal
+          requirement, or to confirm that a backup can be recovered. A recovery
+          check runs in an isolated temporary environment on OCI in the same
+          region, and the restored data is deleted as soon as the check ends.
+        </p>
+        <p>
+          If we have to restore the service itself from a backup, an account
+          deleted after that backup was made could reappear. You can then delete
+          it again in Settings or ask us to delete it.
         </p>
       </PolicySection>
 
       <PolicySection title="Your choices and rights">
         <p>
-          You may request access to, correction of, deletion of, or restriction
-          on your personal data, and may raise a question about how it is
-          handled. Some requests require account verification.
+          In Settings you can change your learner level and time zone, download
+          a copy of your account and learning data, see your signed-in devices
+          and sign them out, and delete your account.
+        </p>
+        <p>
+          You may also contact us to request access to, correction of, deletion
+          of, or restriction on your personal data, or to raise a question about
+          how it is handled. Some requests require account verification.
         </p>
         <ul>
           <li>
@@ -321,8 +401,9 @@ export default function PrivacyPage() {
             correction; CherryK cannot provide an AI correction without it.
           </li>
           <li>
-            You can avoid Google Workspace processing by not emailing us, but
-            email is currently the only way to send us a privacy request.
+            You can avoid Google Workspace processing by not emailing us.
+            Downloading your data and deleting your account in Settings do not
+            require an email, but other privacy requests do.
           </li>
           <li>
             Browser controls may block Vercel Analytics without affecting core
@@ -340,12 +421,23 @@ export default function PrivacyPage() {
         </ul>
       </PolicySection>
 
+      <PolicySection title="Age requirement">
+        <p>
+          CherryK is for people aged 14 or older. We ask you to confirm this
+          before you can use the learning features, and we store the time you
+          confirmed it, not your date of birth. If you tell us that you are
+          under 14, we delete your account and its data as described in
+          “Deletion and destruction.”
+        </p>
+      </PolicySection>
+
       <PolicySection title="Security">
         <p>
-          We use access controls, secure session cookies, encrypted network
-          connections, and restricted provider credentials. No online service
-          can guarantee absolute security, but we limit access to what is needed
-          to operate CherryK.
+          We use access controls, secure sign-in cookies, encrypted network
+          connections, and restricted provider credentials. Signing out a
+          device, including from another device, ends its access from its next
+          request. No online service can guarantee absolute security, but we
+          limit access to what is needed to operate CherryK.
         </p>
       </PolicySection>
 
