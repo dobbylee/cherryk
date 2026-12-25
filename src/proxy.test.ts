@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { config, createMaintenanceProxy } from "./proxy";
@@ -159,3 +159,37 @@ async function invoke(
 
   return createMaintenanceProxy(environment)(request);
 }
+
+describe("Proxy error reporting", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [undefined, 0],
+    ["https://public@errors.example.test/1", 1],
+  ])(
+    "rethrows an error and with the DSN %j reports it %i times",
+    async (dsn, reports) => {
+      const fetchSpy = vi.fn<typeof fetch>(async () => new Response("{}"));
+      vi.stubGlobal("fetch", fetchSpy);
+      vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", dsn);
+      vi.stubEnv("CHERRYK_MAINTENANCE_MODE", "write-frozen");
+      vi.resetModules();
+      const { proxy } = await import("./proxy");
+      const error = new Error("private message");
+      const request = {
+        get nextUrl(): never {
+          throw error;
+        },
+      } as unknown as NextRequest;
+
+      await expect(proxy(request)).rejects.toBe(error);
+      expect(fetchSpy).toHaveBeenCalledTimes(reports);
+      expect(JSON.stringify(fetchSpy.mock.calls)).not.toContain(
+        "private message",
+      );
+    },
+  );
+});

@@ -7,6 +7,12 @@ settings:
 importers:
   .:
     dependencies:
+      "@sentry/browser":
+        specifier: 11.29.0
+        version: 11.29.0
+      "@sentry/core":
+        specifier: 11.29.0
+        version: 11.29.0
       "@vercel/analytics":
         specifier: 2.0.1
         version: 2.0.1(next@16.5.3(@babel/core@7.29.7)(@types/node@26.1.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
@@ -26,6 +32,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      "@sentry/cli":
+        specifier: 4.9.0
+        version: 4.9.0
       "@tailwindcss/postcss":
         specifier: 4.3.2
         version: 4.3.2
@@ -1321,6 +1330,70 @@ packages:
       {
         integrity: sha512-zt6OdqaDoOnJ1ZYsCYGt9YmWzDXl4vQdKTyJev62gFhRGKdx7mcT54V9KIjg+d2wi9EXsPvAPKe7i7WjfVWB8g==,
       }
+
+  "@sentry/browser-utils@11.29.0":
+    resolution:
+      {
+        integrity: sha512-EigaV7AOq6ES7A6Q5gwFzMqE8gRcNO+8JzKoSNf5tGzzB7O7p/jzkrwHyoDLci/82K1cQsQRfL+Z0DLN81Trzw==,
+      }
+    engines: { node: ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0" }
+
+  "@sentry/browser@11.29.0":
+    resolution:
+      {
+        integrity: sha512-W6oBsnp7gYkGpkhoAGsneu09JW9MzSiR6mmF69YX2+6IKaexTvQOARGYfjaSc9VydnfEizPDmXXZN02Fezm6cw==,
+      }
+    engines: { node: ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0" }
+
+  "@sentry/cli-sqlite-wasm@0.8.59":
+    resolution:
+      {
+        integrity: sha512-HIRpw5de8VcIpySK4nhkYCQgyGG6uT4LFaSLjExffzNS9Zpm8HJMQj7wzrgku6Y4J2fWFxGJeEE1TmLWpxWXiw==,
+      }
+    engines: { node: <22.15 }
+
+  "@sentry/cli@4.9.0":
+    resolution:
+      {
+        integrity: sha512-MSSV7nyi+/Nl6oE6ZVMidqoDGmN0Zvi+wsNs+n9vimboSQciAzjoIWx6BehoMdOlqBXV0H1WCBwZJaCQxo57RQ==,
+      }
+    engines: { node: ">=20.0" }
+    hasBin: true
+
+  "@sentry/conventions@0.38.0":
+    resolution:
+      {
+        integrity: sha512-JMjECG8vRRZUffebxoqx9BVorVd0J0u4t9xJGY3E2VAGce47v/C6JutV+5muoEXHgDrx68OnMFaQA8qNeD/0tw==,
+      }
+    engines: { node: ">=14" }
+
+  "@sentry/core@11.29.0":
+    resolution:
+      {
+        integrity: sha512-+jenCtqbdbBlX8Zhb9TF4ysq3nfUoSj8+afgK3SNqkUY5rlrQcPAHFYlwNCy6+mrheIIlbwMgDa0G3zoQ7xAhQ==,
+      }
+    engines: { node: ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0" }
+
+  "@sentry/feedback@11.29.0":
+    resolution:
+      {
+        integrity: sha512-co+iHnZnAwru5kTi190DrTczfTJo9bnKZHFn6XLcNY8vK6DhNHRKLy9sQ7l7EYKoxXBcT5G/wWDLs12WJbz8wA==,
+      }
+    engines: { node: ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0" }
+
+  "@sentry/replay-canvas@11.29.0":
+    resolution:
+      {
+        integrity: sha512-NCOzTPBT/teWy4MN6mWsQ+HolfvffGAACl0h/fIctNlRVPzpQjJnOJ2E9ivDUTZH3ZXJPk0oaYHnWfgzUy1KKA==,
+      }
+    engines: { node: ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0" }
+
+  "@sentry/replay@11.29.0":
+    resolution:
+      {
+        integrity: sha512-vkOpkyCE4OFctFThNkZP688S70H8lekRFC+sKK+QaLaHdJOlgBcCQaGFz4fElRnIoPI3Fe7we8j9qIpOF4D68A==,
+      }
+    engines: { node: ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0" }
 
   "@standard-schema/spec@1.1.0":
     resolution:
@@ -3546,6 +3619,12 @@ packages:
       }
     engines: { node: ">=18" }
 
+  node-sqlite3-wasm@0.8.59:
+    resolution:
+      {
+        integrity: sha512-BsVATSCxLzgpdj6Ey6bZ72MzhkXTCPmb9aVCqyptiwRojo/hzCCoXILoU0SiU7av+iiSyLCTLsCrV96yNUf2/w==,
+      }
+
   object-assign@4.1.1:
     resolution:
       {
@@ -4395,6 +4474,12 @@ packages:
       }
     engines: { node: ^22.22.2 || ^24.15.0 || >=26.0.0 }
 
+  web-vitals@6.2.3:
+    resolution:
+      {
+        integrity: sha512-Dmy+vdO1UPMqXiAtZSNayhl4f794Bxfd94W4HIj2HlYtczEQfEOon969memlcpcHrTuOKLa5baFjX7WbgmOq+A==,
+      }
+
   webidl-conversions@8.0.1:
     resolution:
       {
@@ -5125,6 +5210,51 @@ snapshots:
   "@rolldown/pluginutils@1.0.1": {}
 
   "@rtsao/scc@1.1.0": {}
+
+  "@sentry/browser-utils@11.29.0":
+    dependencies:
+      "@sentry/conventions": 0.38.0
+      "@sentry/core": 11.29.0
+      web-vitals: 6.2.3
+
+  "@sentry/browser@11.29.0":
+    dependencies:
+      "@sentry/browser-utils": 11.29.0
+      "@sentry/conventions": 0.38.0
+      "@sentry/core": 11.29.0
+      "@sentry/feedback": 11.29.0
+      "@sentry/replay": 11.29.0
+      "@sentry/replay-canvas": 11.29.0
+
+  "@sentry/cli-sqlite-wasm@0.8.59":
+    dependencies:
+      node-sqlite3-wasm: 0.8.59
+    optional: true
+
+  "@sentry/cli@4.9.0":
+    optionalDependencies:
+      "@sentry/cli-sqlite-wasm": 0.8.59
+
+  "@sentry/conventions@0.38.0": {}
+
+  "@sentry/core@11.29.0":
+    dependencies:
+      "@sentry/conventions": 0.38.0
+
+  "@sentry/feedback@11.29.0":
+    dependencies:
+      "@sentry/core": 11.29.0
+
+  "@sentry/replay-canvas@11.29.0":
+    dependencies:
+      "@sentry/browser-utils": 11.29.0
+      "@sentry/core": 11.29.0
+      "@sentry/replay": 11.29.0
+
+  "@sentry/replay@11.29.0":
+    dependencies:
+      "@sentry/browser-utils": 11.29.0
+      "@sentry/core": 11.29.0
 
   "@standard-schema/spec@1.1.0": {}
 
@@ -6605,6 +6735,9 @@ snapshots:
 
   node-releases@2.0.71: {}
 
+  node-sqlite3-wasm@0.8.59:
+    optional: true
+
   object-assign@4.1.1: {}
 
   object-inspect@1.13.4: {}
@@ -7204,6 +7337,8 @@ snapshots:
   w3c-xmlserializer@6.0.0:
     dependencies:
       xml-name-validator: 5.0.0
+
+  web-vitals@6.2.3: {}
 
   webidl-conversions@8.0.1: {}
 

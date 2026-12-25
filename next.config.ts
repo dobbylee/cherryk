@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withErrorTracking } from "./src/lib/errorTracking/buildConfig";
 import { normalizeSpringBackendOrigin } from "./src/lib/springBackendOrigin";
 
 const STANDALONE_OUTPUT = "standalone";
@@ -46,6 +47,12 @@ export function createNextConfig(
 }
 
 const nextConfig = () =>
-  createNextConfig(process.env.SPRING_BACKEND_ORIGIN, process.env.NEXT_OUTPUT);
+  withErrorTracking(
+    createNextConfig(
+      process.env.SPRING_BACKEND_ORIGIN,
+      process.env.NEXT_OUTPUT,
+    ),
+    process.env,
+  );
 
 export default nextConfig;

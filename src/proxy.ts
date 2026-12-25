@@ -34,10 +34,24 @@ export function createMaintenanceProxy(environment: MaintenanceEnvironment) {
   };
 }
 
-export const proxy = createMaintenanceProxy({
+const maintenanceProxy = createMaintenanceProxy({
   mode: process.env.CHERRYK_MAINTENANCE_MODE,
   bypassToken: process.env.CHERRYK_MAINTENANCE_BYPASS_TOKEN,
 });
+
+export async function proxy(request: NextRequest) {
+  try {
+    return maintenanceProxy(request);
+  } catch (error) {
+    // Next.js 16.5 calls onRequestError only for edge proxies, not Node ones.
+    if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
+      const { reportServerError } =
+        await import("@/lib/errorTracking/inject.server");
+      await reportServerError(error, "/proxy");
+    }
+    throw error;
+  }
+}
 
 // Rewrites match paths case-insensitively, but proxy matchers do not.
 export const config = {
