@@ -26,8 +26,10 @@ from their stored UTC timestamps. New activity is recorded in the same transacti
 as its source, with unique source keys and cascading deletion. The authenticated
 `GET /api/v1/learning/rhythm?timeZone=<IANA zone>` endpoint returns the learner's
 last seven local dates and current streak. Both Java and PostgreSQL must recognize
-the supplied zone. Changing the zone recalculates history; no device zone is stored
-on the account. A streak ending yesterday remains current until the local day ends.
+the supplied zone, after old IANA names that browsers still report, such as
+`Asia/Calcutta`, are replaced by their current names. Changing the zone recalculates
+history; no device zone is stored on the account. A streak ending yesterday remains
+current until the local day ends.
 
 ## Rejected quiz drafts
 

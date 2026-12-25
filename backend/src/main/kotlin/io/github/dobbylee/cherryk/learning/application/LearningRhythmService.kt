@@ -1,5 +1,6 @@
 package io.github.dobbylee.cherryk.learning.application
 
+import io.github.dobbylee.cherryk.domain.time.currentTimeZoneName
 import io.github.dobbylee.cherryk.learning.domain.LearningRhythm
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -21,7 +22,8 @@ class LearningRhythmService(
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
-    fun read(userId: Long, timeZone: String): LearningRhythm {
+    fun read(userId: Long, requestedTimeZone: String): LearningRhythm {
+        val timeZone = currentTimeZoneName(requestedTimeZone)
         if (timeZone !in ZoneId.getAvailableZoneIds() || !history.supportsTimeZone(timeZone)) {
             throw InvalidLearningTimeZone()
         }

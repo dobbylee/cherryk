@@ -163,6 +163,21 @@ class LearningRhythmIntegrationTest(
     }
 
     @Test
+    fun `endpoint accepts the old zone name a browser reports and counts days in the current one`() {
+        val (id, subject) = user()
+        correction(id, "2026-09-28T18:20:00Z")
+        val login = oidcLogin().idToken { it.issuer(GOOGLE_ISSUER).subject(subject) }
+        val responses = listOf("Asia/Calcutta", "Asia/Kolkata").map { zone ->
+            mvc.perform(get("/api/v1/learning/rhythm").param("timeZone", zone).with(login))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.timeZone").value("Asia/Kolkata"))
+                .andExpect(jsonPath("$.days[5].active").value(true))
+                .andReturn().response.contentAsString
+        }
+        assertEquals(responses[1], responses[0])
+    }
+
+    @Test
     fun `endpoint matches the shared TypeScript contract fixture`() {
         val (id, subject) = user()
         correction(id, "2026-09-28T03:00:00Z")
