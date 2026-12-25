@@ -45,9 +45,19 @@ class UserEntity(
     var image: String? = image
         protected set
 
+    // A sign-in writes back every updatable column, which would undo a setting changed
+    // since the row was read. These three are changed only by JdbcAccountProfileStore.
     @field:Convert(converter = UserLevelConverter::class)
-    @field:Column(nullable = false, columnDefinition = "text")
+    @field:Column(nullable = false, updatable = false, columnDefinition = "text")
     var level: UserLevel = level
+        protected set
+
+    @field:Column(name = "time_zone", insertable = false, updatable = false, columnDefinition = "text")
+    var timeZone: String? = null
+        protected set
+
+    @field:Column(name = "age_confirmed_at", insertable = false, updatable = false)
+    var ageConfirmedAt: Instant? = null
         protected set
 
     @field:Column(name = "explanation_language", nullable = false, columnDefinition = "text")

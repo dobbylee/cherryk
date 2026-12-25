@@ -1,0 +1,97 @@
+package io.github.dobbylee.cherryk.presentation.account
+
+import io.github.dobbylee.cherryk.application.account.AccountProfile
+import io.github.dobbylee.cherryk.domain.user.UserLevel
+import tools.jackson.databind.JsonNode
+
+/** Changes at least one setting. The service checks that the time zone exists. */
+data class AccountUpdateRequest(
+    val level: UserLevel?,
+    val timeZone: String?,
+) {
+    companion object {
+        fun fromJson(payload: JsonNode): AccountUpdateRequest? {
+            val level = payload.levelValue()
+            val timeZone = payload.textValue("timeZone")
+            if (
+                (level == null && timeZone == null) ||
+                (level == null && payload.has("level")) ||
+                (timeZone == null && payload.has("timeZone"))
+            ) {
+                return null
+            }
+            return AccountUpdateRequest(level, timeZone)
+        }
+    }
+}
+
+/** Exists only when the learner stated that they are 14 or older. */
+data class OnboardingRequest(
+    val level: UserLevel,
+    val timeZone: String,
+) {
+    companion object {
+        fun fromJson(payload: JsonNode): OnboardingRequest? {
+            if (payload.textValue("age") != AGE_CONFIRMATION) {
+                return null
+            }
+            return OnboardingRequest(
+                level = payload.levelValue() ?: return null,
+                timeZone = payload.textValue("timeZone") ?: return null,
+            )
+        }
+    }
+}
+
+data class AccountResponse(
+    val displayName: String?,
+    val email: String?,
+    val image: String?,
+    val level: String,
+    val timeZone: String?,
+    val createdAt: String,
+) {
+    companion object {
+        fun from(profile: AccountProfile) =
+            AccountResponse(
+                displayName = profile.displayName,
+                email = profile.email,
+                image = profile.image,
+                level = profile.level.databaseValue,
+                timeZone = profile.timeZone,
+                createdAt = profile.createdAt.toString(),
+            )
+    }
+}
+
+data class OnboardingResponse(
+    val user: AccountUserResponse,
+)
+
+/** The `me` user once the sign-in switch adds the account fields to it. */
+data class AccountUserResponse(
+    val id: String,
+    val displayName: String?,
+    val level: String,
+    val timeZone: String?,
+    val onboardingRequired: Boolean,
+) {
+    companion object {
+        fun from(profile: AccountProfile) =
+            AccountUserResponse(
+                id = profile.userId.toString(),
+                displayName = profile.displayName,
+                level = profile.level.databaseValue,
+                timeZone = profile.timeZone,
+                onboardingRequired = profile.onboardingRequired,
+            )
+    }
+}
+
+private fun JsonNode.textValue(fieldName: String): String? =
+    get(fieldName)?.takeIf(JsonNode::isString)?.stringValue()?.takeIf(String::isNotEmpty)
+
+private fun JsonNode.levelValue(): UserLevel? =
+    textValue("level")?.let { value -> UserLevel.entries.firstOrNull { it.databaseValue == value } }
+
+private const val AGE_CONFIRMATION = "14_or_older"

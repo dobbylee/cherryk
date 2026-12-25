@@ -31,6 +31,26 @@ the supplied zone, after old IANA names that browsers still report, such as
 history; no device zone is stored on the account. A streak ending yesterday remains
 current until the local day ends.
 
+## Account profile
+
+`V15__account_profile_columns.sql` adds the nullable `time_zone` and
+`age_confirmed_at` columns to `users`, with a check that rejects a blank zone. It
+changes no existing row, and both columns stay `NULL` until the learner answers
+onboarding. Never fill them by script. No endpoint uses them yet.
+
+On its own, V15 does not need `write-frozen`. It briefly blocks reads and writes of
+`users`. If it cannot get that lock within five seconds, for example during a backup,
+it rolls back and the new backend does not start. A restart or a new deployment of
+the same image tries again. The previous image starts, reads, and writes on the V15 schema.
+
+Right after V15, all three counts must match:
+
+```sql
+SELECT count(*), count(*) FILTER (WHERE time_zone IS NULL),
+       count(*) FILTER (WHERE age_confirmed_at IS NULL)
+FROM users;
+```
+
 ## Rejected quiz drafts
 
 `V11__retain_rejected_quiz_drafts.sql` adds the `rejected` status with
