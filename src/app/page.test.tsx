@@ -61,6 +61,21 @@ describe("home learning rhythm", () => {
     expect(screen.queryByText("Your learning rhythm")).toBeNull();
   });
 
+  it.each([
+    ["signed-out", true],
+    ["unavailable", false],
+  ])("shows guests a %s message: %s", (status, visible) => {
+    mocks.useAuthSession.mockReturnValue({
+      user: null,
+      status,
+      signIn: vi.fn(),
+      signOut: vi.fn(),
+      message: "Reason for the state.",
+    });
+    render(<HomePage />);
+    expect(screen.queryByText("Reason for the state.") !== null).toBe(visible);
+  });
+
   it("shows loading then seven actual local days and the streak", async () => {
     const pending = deferred<typeof rhythm>();
     mocks.fetchLearningRhythm.mockReturnValue(pending.promise);

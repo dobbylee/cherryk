@@ -24,9 +24,14 @@ describe("Spring migration API fixtures", () => {
       LearningRhythmResponseSchema.parse(fixtures.learningRhythmResponse),
     ).toEqual(fixtures.learningRhythmResponse);
     expect(ApiErrorSchema.parse(fixtures.apiError)).toEqual(fixtures.apiError);
-    expect(MeResponseSchema.parse(fixtures.meResponse)).toEqual(
-      fixtures.meResponse,
-    );
+    // Backends that predate account profiles omit the last two fields.
+    expect(MeResponseSchema.parse(fixtures.meResponse)).toEqual({
+      user: {
+        timeZone: null,
+        onboardingRequired: false,
+        ...fixtures.meResponse.user,
+      },
+    });
     expect(CorrectionInputSchema.parse(fixtures.correctionRequest)).toEqual(
       fixtures.correctionRequest,
     );

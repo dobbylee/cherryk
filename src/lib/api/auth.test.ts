@@ -46,8 +46,25 @@ describe("auth API helpers", () => {
     );
   });
 
-  it("logs out through Spring", async () => {
-    mocks.fetchNoContent.mockResolvedValue(undefined);
+  it("logs out through Spring inside the cross-tab auth lock", async () => {
+    let locked = false;
+    mocks.fetchNoContent.mockImplementation(async () => {
+      expect(locked).toBe(true);
+    });
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: async (
+          name: string,
+          _options: LockOptions,
+          task: () => Promise<void>,
+        ) => {
+          expect(name).toBe("cherryk-auth");
+          locked = true;
+          await task();
+          locked = false;
+        },
+      },
+    });
 
     await logout();
 

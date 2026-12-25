@@ -18,6 +18,10 @@ const initialState: AuthSessionState = {
   message: null,
 };
 
+// Protected pages redirect home when signed out. Keep the reason so the home
+// page can show it after the cookies are gone.
+let signedOutNotice: string | null = null;
+
 export function useAuthSession() {
   const [session, setSession] = useState(initialState);
   const requestRef = useRef(0);
@@ -36,10 +40,18 @@ export function useAuthSession() {
     }
 
     const resolved = result.value;
+    if (resolved.status === "authenticated") {
+      signedOutNotice = null;
+    } else if (resolved.status === "signed-out" && resolved.message) {
+      signedOutNotice = resolved.message;
+    }
     setSession({
       status: resolved.status,
       user: resolved.user,
-      message: resolved.status === "unavailable" ? resolved.message : null,
+      message:
+        resolved.status === "authenticated"
+          ? null
+          : (resolved.message ?? signedOutNotice),
     });
   }, []);
 
@@ -74,6 +86,7 @@ export function useAuthSession() {
     }));
     const result = await runLatestRequest(requestRef, logout);
     if (result.status === "success") {
+      signedOutNotice = null;
       setSession({
         status: "signed-out",
         user: null,

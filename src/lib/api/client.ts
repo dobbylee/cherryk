@@ -1,4 +1,9 @@
 import type { ZodType } from "zod";
+import { readCsrfToken } from "./csrfToken";
+import { refreshCheckpoint, refreshSession } from "./sessionRefresh";
+
+// A 401 can resend the request, so the body must be readable more than once.
+type ApiRequestInit = Omit<RequestInit, "body"> & { body?: string | FormData };
 
 export class ApiRequestError extends Error {
   constructor(
@@ -19,11 +24,11 @@ export class ApiContractError extends Error {
 }
 
 export async function fetchJson<TResponse>(
-  input: RequestInfo | URL,
+  path: string,
   schema: ZodType<TResponse>,
-  init?: RequestInit,
+  init?: ApiRequestInit,
 ): Promise<TResponse> {
-  const response = await fetch(input, prepareRequest(init));
+  const response = await sendRequest(path, init);
   const payload = await readJsonBody(response);
 
   if (!response.ok) {
@@ -43,10 +48,10 @@ export async function fetchJson<TResponse>(
 }
 
 export async function fetchNoContent(
-  input: RequestInfo | URL,
-  init?: RequestInit,
+  path: string,
+  init?: ApiRequestInit,
 ): Promise<void> {
-  const response = await fetch(input, prepareRequest(init));
+  const response = await sendRequest(path, init);
   if (response.ok) {
     return;
   }
@@ -60,7 +65,40 @@ export async function fetchNoContent(
   );
 }
 
-function prepareRequest(init?: RequestInit): RequestInit {
+// The backend rejects with 401 before running a request, so sending it once more
+// after a successful refresh cannot repeat work or usage charges.
+async function sendRequest(
+  path: string,
+  init?: ApiRequestInit,
+): Promise<Response> {
+  const checkpoint = refreshCheckpoint();
+  const response = await fetch(path, prepareRequest(init));
+  // Auth endpoints do not use the access token; refreshing cannot help them.
+  if (response.status !== 401 || path.startsWith("/api/auth/")) {
+    return response;
+  }
+
+  switch (await refreshSession(checkpoint)) {
+    case "renewed":
+      return fetch(path, prepareRequest(init));
+    case "signed-out":
+      return response;
+    case "revoked":
+      throw new ApiRequestError(
+        "For your security, please sign in again.",
+        401,
+        "session_revoked",
+      );
+    case "unavailable":
+      throw new ApiRequestError(
+        "We couldn't confirm your sign-in. Please try again.",
+        503,
+        "auth_unavailable",
+      );
+  }
+}
+
+function prepareRequest(init?: ApiRequestInit): RequestInit {
   const headers = new Headers(init?.headers);
   const hasFormDataBody =
     typeof FormData !== "undefined" && init?.body instanceof FormData;
@@ -74,7 +112,7 @@ function prepareRequest(init?: RequestInit): RequestInit {
     !["GET", "HEAD", "OPTIONS", "TRACE"].includes(method) &&
     !headers.has("X-XSRF-TOKEN")
   ) {
-    const csrfToken = readCookie("XSRF-TOKEN");
+    const csrfToken = readCsrfToken();
     if (csrfToken) {
       headers.set("X-XSRF-TOKEN", csrfToken);
     }
@@ -84,28 +122,6 @@ function prepareRequest(init?: RequestInit): RequestInit {
     ...init,
     headers,
   };
-}
-
-function readCookie(name: string) {
-  if (typeof document === "undefined") {
-    return null;
-  }
-
-  const prefix = `${name}=`;
-  const value = document.cookie
-    .split(";")
-    .map((cookie) => cookie.trim())
-    .find((cookie) => cookie.startsWith(prefix))
-    ?.slice(prefix.length);
-  if (!value) {
-    return null;
-  }
-
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return null;
-  }
 }
 
 async function readJsonBody(response: Response): Promise<unknown> {

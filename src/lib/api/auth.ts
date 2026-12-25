@@ -1,5 +1,6 @@
 import { MeResponseSchema } from "@/lib/contracts/auth";
 import { fetchJson, fetchNoContent } from "./client";
+import { withAuthLock } from "./sessionRefresh";
 
 export function fetchCurrentUser() {
   return fetchJson("/api/v1/auth/me", MeResponseSchema);
@@ -10,7 +11,9 @@ export function login() {
 }
 
 export async function logout() {
-  await fetchNoContent("/api/auth/logout", { method: "POST" });
+  await withAuthLock(() =>
+    fetchNoContent("/api/auth/logout", { method: "POST" }),
+  );
 }
 
 export function loginPathForHostname(hostname: string) {

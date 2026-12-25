@@ -35,7 +35,9 @@ export default function HomePage() {
           user={user}
         />
 
-        {message && user ? <ErrorMessage message={message} /> : null}
+        {message && (user || authStatus === "signed-out") ? (
+          <ErrorMessage message={message} />
+        ) : null}
 
         {user ? <LearnerDashboard user={user} /> : <GuestHome />}
       </div>

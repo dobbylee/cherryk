@@ -1,7 +1,12 @@
-import Link from "next/link";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { AdminAuthError, requireAdminAccount } from "@/lib/api/adminAccess";
+import {
+  AdminAccessMessage,
+  SIGN_IN_LABEL,
+  SIGN_IN_MESSAGE,
+} from "./_components/admin-access-message";
+import { AdminSessionRecovery } from "./_components/admin-session-recovery";
 
 export default async function AdminQuizzesLayout({
   children,
@@ -16,7 +21,7 @@ export default async function AdminQuizzesLayout({
     );
   } catch (error) {
     if (error instanceof AdminAuthError) {
-      return <AdminAccessMessage error={error} />;
+      return <AdminAccessDenied error={error} />;
     }
 
     throw error;
@@ -25,22 +30,24 @@ export default async function AdminQuizzesLayout({
   return children;
 }
 
-function AdminAccessMessage({ error }: { error: AdminAuthError }) {
-  const isSignedOut = error.code === "unauthorized";
-  const message = isSignedOut
-    ? "Sign in with an approved Google account to continue."
-    : "This Google account does not have admin access.";
-
-  return (
-    <main className="app-shell grid min-h-screen place-items-center px-4 py-10">
-      <section className="surface-card-elevated grid w-full max-w-lg gap-4 p-6 sm:p-8">
-        <p className="section-eyebrow">Operator workspace</p>
-        <h1 className="text-2xl font-bold tracking-[-0.03em]">Admin access</h1>
-        <p className="text-sm leading-6 text-[var(--muted)]">{message}</p>
-        <Link className="button-primary w-full" href="/">
-          {isSignedOut ? "Go to sign in" : "Back to app"}
-        </Link>
-      </section>
-    </main>
-  );
+function AdminAccessDenied({ error }: { error: AdminAuthError }) {
+  switch (error.code) {
+    case "session_expired":
+      return <AdminSessionRecovery />;
+    case "unauthorized":
+      return (
+        <AdminAccessMessage
+          homeLabel={SIGN_IN_LABEL}
+          message={SIGN_IN_MESSAGE}
+        />
+      );
+    case "onboarding_required":
+      return (
+        <AdminAccessMessage message="Finish setting up your account to continue." />
+      );
+    case "forbidden":
+      return (
+        <AdminAccessMessage message="This Google account does not have admin access." />
+      );
+  }
 }
