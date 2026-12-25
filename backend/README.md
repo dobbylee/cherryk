@@ -501,7 +501,9 @@ real URLs, headers, bodies, and user data are never sent.
 - Without a DSN the backend does not start the SDK and the frontend build leaves it out.
 
 Enable it only after the Production `/privacy` page describes Sentry, and only for
-projects in the EU region with IP address storage turned off:
+projects in the EU region that prevent storing IP addresses. Sentry can still derive a
+location from the connection, so also add the advanced data scrubbing rule
+`[Remove] [Anything] from [$user.geo.**]`:
 
 1. Backend: add `SENTRY_DSN` to `/opt/cherryk/backend.env.production`, check that the
    server Compose file passes that file to the container, and recreate only `backend`.
@@ -513,7 +515,7 @@ projects in the EU region with IP address storage turned off:
    traces. They are build-time values, so redeploy. A failed source map upload does not
    stop a deployment, but failing to remove the public source maps does.
 3. Confirm that one backend, one browser, and one server-rendering error arrive with
-   readable stacks and without an IP address. Delivery from Vercel functions relies on
+   readable stacks and without an IP address or `user.geo` location. Delivery from Vercel functions relies on
    the host's request context and has only been tested locally.
 
 To turn it off, clear the variable and recreate the backend or redeploy the frontend.

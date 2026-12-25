@@ -52,6 +52,14 @@ export default function PrivacyPage() {
             service.
           </li>
           <li>
+            <strong>Error reports:</strong> when CherryK fails unexpectedly, the
+            type of error, where in our code it happened, the page or API route
+            name, the request method and status, the time, the app version, and
+            your browser and operating system name and version. Reports do not
+            include your account details, your writing or images, cookies, or
+            error messages.
+          </li>
+          <li>
             <strong>Support messages:</strong> your email address and the
             content of any message you send to our contact address.
           </li>
@@ -63,8 +71,9 @@ export default function PrivacyPage() {
           We process this information to authenticate your account, provide the
           OCR or correction you request, show reviewed practice, remember
           learning progress, enforce usage limits, respond to your messages and
-          privacy requests, secure the service, and understand aggregate website
-          reliability and use. We do not sell your personal data.
+          privacy requests, secure the service, find and fix errors, and
+          understand aggregate website reliability and use. We do not sell your
+          personal data.
         </p>
       </PolicySection>
 
@@ -198,6 +207,32 @@ export default function PrivacyPage() {
           </div>
 
           <div>
+            <dt>
+              Functional Software, Inc. (Sentry) · Germany and United States
+            </dt>
+            <dd>
+              <strong>Purpose and data:</strong> finding and fixing errors,
+              using the error reports described above. Reports are stored in
+              Frankfurt, Germany. Sentry is a United States company and may
+              access them from there. For errors in your browser, the report is
+              sent directly from your device, so Sentry handles your IP address
+              in transit. We set Sentry not to store it.
+            </dd>
+            <dd>
+              <strong>Timing and method:</strong> only when an error occurs,
+              over HTTPS.
+            </dd>
+            <dd>
+              <strong>Retention:</strong> no more than 90 days.
+            </dd>
+            <dd>
+              <strong>Contact:</strong>
+              {` `}
+              <a href="mailto:compliance@sentry.io">compliance@sentry.io</a>
+            </dd>
+          </div>
+
+          <div>
             <dt>Google Workspace · Google data centers worldwide</dt>
             <dd>
               <strong>Purpose and data:</strong> hosting the CherryK contact
@@ -260,9 +295,9 @@ export default function PrivacyPage() {
           of the account, CherryK completes a valid request within 30 days by
           permanently deleting the account and linked learning and usage records
           from the active database. Support messages are deleted separately once
-          they are no longer needed. OpenAI, CLOVA, and Vercel records follow
-          the retention terms stated above. OCI backup data is isolated from
-          ordinary use and expires within 7 days. It is restored only for
+          they are no longer needed. OpenAI, CLOVA, Vercel, and Sentry records
+          follow the retention terms stated above. OCI backup data is isolated
+          from ordinary use and expires within 7 days. It is restored only for
           disaster recovery, for a legal requirement, or to confirm that a
           backup can be recovered. A recovery check runs in an isolated
           temporary environment on OCI in the same region, and the restored data
@@ -292,6 +327,10 @@ export default function PrivacyPage() {
           <li>
             Browser controls may block Vercel Analytics without affecting core
             learning features.
+          </li>
+          <li>
+            Browser controls may block error reports sent from your browser
+            without affecting core learning features.
           </li>
           <li>
             OCI PostgreSQL storage is required for signed-in accounts and saved

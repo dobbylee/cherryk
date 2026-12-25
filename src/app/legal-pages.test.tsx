@@ -35,6 +35,18 @@ describe("legal pages and footer", () => {
       "approximate location (country, region, and city)",
     );
     expect(markup).toContain("prompt cache may hold encrypted data");
+    expect(markup).toContain(
+      "Functional Software, Inc. (Sentry) · Germany and United States",
+    );
+    expect(markup).toContain(
+      "do not include your account details, your writing or images, cookies, or error messages",
+    );
+    expect(markup).toContain("We set Sentry not to store it.");
+    expect(markup).toContain("no more than 90 days");
+    expect(markup).toContain(
+      "may block error reports sent from your browser without affecting",
+    );
+    expect(markup).toContain('href="mailto:compliance@sentry.io"');
     expect(markup).toContain("Google Workspace");
     expect(markup).toContain("PostgreSQL database");
     expect(markup).toContain("Effective December 25, 2026");
