@@ -621,14 +621,14 @@ down. Neither receives user data.
 
 - UptimeRobot checks the public site and health endpoint every 5 minutes and pushes to
   its phone app.
-- Healthchecks.io expects a ping after each backup and alerts through ntfy and email
-  when a backup fails or when no ping arrives in time. The second case covers a stopped
+- Healthchecks.io expects a ping after each backup and alerts by email when a backup
+  fails or when no ping arrives in time. The second case covers a stopped
   timer, a dead server, and an off-host transfer that never starts.
 
 `ops/cherryk-backup-heartbeat.conf` runs `ops/backup-heartbeat.sh` from
 `ExecStopPost=` on both backup units. It sends only success or failure, never output or
-logs, and a failed ping or a missing URL never fails the backup. Treat the ping URLs and
-the ntfy topic as secrets: whoever has them can send a false success or read the alerts.
+logs, and a failed ping or a missing URL never fails the backup. Treat the ping URLs as
+secrets: whoever has one can send a false success.
 
 Operator setup. The server steps need approval:
 
@@ -638,8 +638,8 @@ Operator setup. The server steps need approval:
    notifications.
 2. In Healthchecks.io, create one check per unit with the cron schedule `30 18 * * *` in
    UTC: `postgres-backup` with a 1-hour grace time and, once off-host backups are
-   installed, `postgres-offsite-backup` with a 2-hour grace time. Connect email and an
-   ntfy topic with a long random name, and subscribe to that topic in the ntfy app.
+   installed, `postgres-offsite-backup` with a 2-hour grace time. Turn on email for each
+   check. More channels, such as Discord, can be added there later without a server change.
 3. Create root-owned `/opt/cherryk/backup-heartbeat.env` with mode `600`. Leave out the
    second line until the off-host unit is installed:
 
@@ -662,7 +662,7 @@ Operator setup. The server steps need approval:
    installed check turns green. A check that never received a ping never alerts. If one
    stays gray, the unit's journal says whether the URL was invalid or the ping was not
    accepted, for example because the check does not exist.
-6. Confirm that a failure reaches the phone without breaking a real backup:
+6. Confirm that a failure alert arrives without breaking a real backup:
 
    ```bash
    sudo systemd-run --wait --property=EnvironmentFile=/opt/cherryk/backup-heartbeat.env \
