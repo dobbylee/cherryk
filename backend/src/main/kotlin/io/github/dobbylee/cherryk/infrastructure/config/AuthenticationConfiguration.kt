@@ -29,6 +29,7 @@ import io.github.dobbylee.cherryk.infrastructure.security.DeviceSignIn
 import io.github.dobbylee.cherryk.infrastructure.security.HmacRefreshTokenDeriver
 import io.github.dobbylee.cherryk.infrastructure.security.JwtAccessTokenIssuer
 import io.github.dobbylee.cherryk.infrastructure.security.JwtAccessTokenVerifier
+import io.github.dobbylee.cherryk.infrastructure.security.WRITE_FROZEN_MODE
 import io.github.dobbylee.cherryk.platform.web.AuthCookies
 import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.beans.factory.annotation.Value
@@ -122,12 +123,14 @@ class AuthenticationConfiguration(
         transactionManager: PlatformTransactionManager,
         metrics: AuthMetrics,
         errorTracking: SentryErrorTracking,
+        @Value("\${cherryk.maintenance.mode:off}") maintenanceMode: String,
     ) = AuthRecordCleanupJob(
         AuthRecordCleanup(store, clock, transactionManager),
         UnfinishedAccountCleanup(store, accountDeletion, clock),
         clock,
         metrics,
         errorTracking,
+        writeFrozen = maintenanceMode == WRITE_FROZEN_MODE,
     )
 
     @Bean

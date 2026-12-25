@@ -16,6 +16,7 @@ class AuthRecordCleanupJob(
     private val clock: Clock,
     private val metrics: AuthMetrics,
     private val errorTracking: SentryErrorTracking,
+    private val writeFrozen: Boolean,
 ) {
     @Scheduled(initialDelay = 1, fixedDelay = 60, timeUnit = TimeUnit.MINUTES)
     fun run() {
@@ -26,15 +27,20 @@ class AuthRecordCleanupJob(
             errorTracking.report(exception)
         }
         reporting(report) { cleanup.run() }
-        reporting(report) {
-            val deleted = unfinishedAccounts.run(report)
-            metrics.recordUnfinishedAccountsDeleted(deleted)
-            if (deleted > 0) {
-                logger.info("Deleted {} accounts that were never set up.", deleted)
-            }
+        // While data is frozen for a migration, its owners cannot come back either.
+        if (!writeFrozen) {
+            reporting(report) { deleteUnfinishedAccounts(report) }
         }
         if (!failed) {
             metrics.recordCleanup(clock.instant())
+        }
+    }
+
+    private fun deleteUnfinishedAccounts(report: (RuntimeException) -> Unit) {
+        val deleted = unfinishedAccounts.run(report)
+        metrics.recordUnfinishedAccountsDeleted(deleted)
+        if (deleted > 0) {
+            logger.info("Deleted {} accounts that were never set up.", deleted)
         }
     }
 

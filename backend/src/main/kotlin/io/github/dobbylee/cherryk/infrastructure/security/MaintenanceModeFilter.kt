@@ -15,6 +15,9 @@ import java.security.MessageDigest
 import java.time.Duration
 import java.util.Base64
 
+/** The value of `cherryk.maintenance.mode` that blocks all public requests during a migration. */
+const val WRITE_FROZEN_MODE = "write-frozen"
+
 class MaintenanceModeFilter(
     private val objectMapper: ObjectMapper,
     private val writeFrozenEnabled: Boolean,

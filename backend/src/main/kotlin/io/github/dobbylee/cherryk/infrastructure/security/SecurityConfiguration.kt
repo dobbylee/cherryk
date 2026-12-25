@@ -62,7 +62,7 @@ class SecurityConfiguration(
     private val maintenanceFilter =
         MaintenanceModeFilter(
             objectMapper = objectMapper,
-            writeFrozenEnabled = maintenanceMode == "write-frozen",
+            writeFrozenEnabled = maintenanceMode == WRITE_FROZEN_MODE,
             bypassToken = maintenanceBypassToken,
             secureCookies = secureCookies,
         )

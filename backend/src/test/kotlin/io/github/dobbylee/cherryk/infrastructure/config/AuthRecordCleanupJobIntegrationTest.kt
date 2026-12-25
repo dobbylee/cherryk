@@ -128,6 +128,7 @@ class AuthRecordCleanupJobIntegrationTest(
         clock,
         metrics,
         errorTracking,
+        writeFrozen = false,
     )
 
     private fun accountsOf(subject: String): Int =
