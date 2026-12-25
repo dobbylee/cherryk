@@ -186,7 +186,7 @@ class JdbcAuthSessionStore(
 
     override fun recordEvent(
         userId: Long,
-        sessionId: Long,
+        sessionId: Long?,
         type: AuthEventType,
         now: Instant,
     ) {

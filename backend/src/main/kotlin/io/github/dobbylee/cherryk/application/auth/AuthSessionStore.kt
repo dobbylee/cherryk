@@ -16,6 +16,7 @@ enum class AuthEventType(
     SIGNED_OUT("signed_out"),
     SESSION_REVOKED("session_revoked"),
     REFRESH_REUSE_DETECTED("refresh_reuse_detected"),
+    ADMIN_GRANTED("admin_granted"),
 }
 
 /** How strongly a transaction holds the `users` row. */
@@ -99,9 +100,10 @@ interface AuthSessionStore {
         now: Instant,
     )
 
+    /** [sessionId] is null when the event concerns the account rather than one device. */
     fun recordEvent(
         userId: Long,
-        sessionId: Long,
+        sessionId: Long?,
         type: AuthEventType,
         now: Instant,
     )

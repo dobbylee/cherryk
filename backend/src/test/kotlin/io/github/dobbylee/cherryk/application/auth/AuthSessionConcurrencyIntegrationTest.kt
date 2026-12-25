@@ -305,7 +305,7 @@ class AuthSessionConcurrencyIntegrationTest(
             Competitor.SIGN_IN_AGAIN ->
                 service.signIn(
                     signedIn.session.userId,
-                    LoginMethod.GOOGLE,
+                    AuthSessionFixture.LEARNER,
                     AuthSessionFixture.CHROME,
                     signedIn.refreshToken,
                 )::class

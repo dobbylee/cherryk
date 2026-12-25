@@ -63,7 +63,7 @@ class AuthSessionServiceIntegrationTest(
         val other = auth.signIn(auth.createUser())
 
         val result =
-            service.signIn(Long.MAX_VALUE, LoginMethod.LOCAL, AuthSessionFixture.CHROME, other.refreshToken)
+            service.signIn(Long.MAX_VALUE, SignInIdentity.Local, AuthSessionFixture.CHROME, other.refreshToken)
 
         assertEquals(SignInResult.UserMissing, result)
         assertEquals(1, auth.sessions(other.session.userId))

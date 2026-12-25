@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.application.auth
 
 import com.zaxxer.hikari.HikariDataSource
+import io.github.dobbylee.cherryk.infrastructure.persistence.auth.JdbcAdminRoleStore
 import io.github.dobbylee.cherryk.infrastructure.persistence.auth.JdbcAuthSessionStore
 import io.github.dobbylee.cherryk.support.MutableClock
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -43,12 +44,13 @@ class AuthSessionFixture(
     val clock = MutableClock(START)
     val deriver = FakeRefreshTokenDeriver("test-key")
     val store: AuthSessionStore = JdbcAuthSessionStore(jdbcClient)
+    val roles: AdminRoleStore = JdbcAdminRoleStore(jdbcClient)
     val service = service()
 
     fun service(
         store: AuthSessionStore = this.store,
         deriver: RefreshTokenDeriver = this.deriver,
-    ) = AuthSessionService(store, deriver, clock, transactionManager)
+    ) = AuthSessionService(store, deriver, AdminBootstrap(ADMIN_EMAILS, roles), clock, transactionManager)
 
     fun deletion(store: AuthSessionStore = this.store) = AccountDeletionService(store, transactionManager)
 
@@ -67,9 +69,9 @@ class AuthSessionFixture(
         userId: Long,
         presentedToken: RefreshToken? = null,
     ): SignInResult.SignedIn =
-        service.signIn(userId, LoginMethod.GOOGLE, CHROME, presentedToken) as SignInResult.SignedIn
+        service.signIn(userId, LEARNER, CHROME, presentedToken) as SignInResult.SignedIn
 
-    fun createIdentityWithSpringSession(userId: Long): String {
+    fun createIdentity(userId: Long): String {
         val subject = "subject-$userId"
         jdbcClient
             .sql("INSERT INTO user_identities (issuer, subject, user_id) VALUES (:issuer, :subject, :userId)")
@@ -77,6 +79,11 @@ class AuthSessionFixture(
             .param("subject", subject)
             .param("userId", userId)
             .update()
+        return subject
+    }
+
+    fun createIdentityWithSpringSession(userId: Long): String {
+        val subject = createIdentity(userId)
         val primaryId = UUID.randomUUID().toString()
         jdbcClient
             .sql(
@@ -127,6 +134,8 @@ class AuthSessionFixture(
         val START: Instant = Instant.parse("2032-05-01T00:00:00Z")
         val CHROME = DeviceName.fromUserAgent("(Macintosh) Chrome/1")
         val FIREFOX = DeviceName.fromUserAgent("(Windows NT) Firefox/1")
+        const val ADMIN_EMAILS = " Admin@cherryk.invalid ,other-admin@cherryk.invalid,"
+        val LEARNER = SignInIdentity.Google(GOOGLE_ISSUER, "subject", "learner@cherryk.invalid", true)
     }
 }
 

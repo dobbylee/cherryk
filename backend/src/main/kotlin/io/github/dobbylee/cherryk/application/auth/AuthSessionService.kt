@@ -44,7 +44,7 @@ sealed interface RefreshResult {
 /**
  * Signs devices in and out and rotates their refresh tokens.
  *
- * Lock order is always `users`, then `auth_sessions`. Token rows are read only
+ * Lock order is always `users`, then `auth_sessions`, then `user_roles`. Token rows are read only
  * while the session row is locked, because an earlier unlocked read may be stale
  * after waiting. Outcomes are return values: an exception would roll back the
  * deletion of a reused session.
@@ -52,6 +52,7 @@ sealed interface RefreshResult {
 class AuthSessionService(
     private val store: AuthSessionStore,
     private val tokenDeriver: RefreshTokenDeriver,
+    private val adminBootstrap: AdminBootstrap,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
     private val random: SecureRandom = SecureRandom(),
@@ -61,7 +62,7 @@ class AuthSessionService(
     /** [presentedToken] is this browser's previous session, which is replaced. */
     fun signIn(
         userId: Long,
-        loginMethod: LoginMethod,
+        identity: SignInIdentity,
         deviceName: DeviceName,
         presentedToken: RefreshToken?,
     ): SignInResult =
@@ -77,11 +78,14 @@ class AuthSessionService(
             if (replaced != null && store.lockSession(replaced.sessionId) != null) {
                 store.deleteSession(replaced.sessionId)
             }
+            val now = now()
+            if (adminBootstrap.grantIfListed(userId, identity, now)) {
+                store.recordEvent(userId, null, AuthEventType.ADMIN_GRANTED, now)
+            }
             store.deleteSpringSessions(userId)
 
-            val now = now()
             val token = RefreshToken.generate(random)
-            val sessionId = store.createSession(userId, loginMethod, deviceName, now, now + SESSION_LIFETIME)
+            val sessionId = store.createSession(userId, identity.loginMethod, deviceName, now, now + SESSION_LIFETIME)
             store.createToken(sessionId, FIRST_GENERATION, token.sha256(), now)
             store.recordEvent(userId, sessionId, AuthEventType.SIGNED_IN, now)
             SignInResult.SignedIn(SessionOwner(sessionId, userId), token)
