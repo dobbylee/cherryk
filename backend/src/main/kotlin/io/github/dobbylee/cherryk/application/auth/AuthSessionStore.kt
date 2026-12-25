@@ -42,6 +42,14 @@ data class SessionOwner(
     val userId: Long,
 )
 
+/** A signed-in device as its owner sees it. */
+data class DeviceSession(
+    val id: Long,
+    val deviceName: String,
+    val createdAt: Instant,
+    val lastUsedAt: Instant,
+)
+
 class StoredRefreshToken(
     val id: Long,
     val generation: Int,
@@ -57,6 +65,12 @@ interface AuthSessionStore {
     fun findOwnerByTokenHash(tokenHash: ByteArray): SessionOwner?
 
     fun findOwner(sessionId: Long): SessionOwner?
+
+    /** Sessions of [userId] that have not expired, most recently used first. */
+    fun findSessions(
+        userId: Long,
+        now: Instant,
+    ): List<DeviceSession>
 
     /** Returns false when the user does not exist. */
     fun lockUser(

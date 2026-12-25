@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.infrastructure.persistence.auth
 import io.github.dobbylee.cherryk.application.auth.AuthEventType
 import io.github.dobbylee.cherryk.application.auth.AuthSessionStore
 import io.github.dobbylee.cherryk.application.auth.DeviceName
+import io.github.dobbylee.cherryk.application.auth.DeviceSession
 import io.github.dobbylee.cherryk.application.auth.GOOGLE_ISSUER
 import io.github.dobbylee.cherryk.application.auth.LoginMethod
 import io.github.dobbylee.cherryk.application.auth.SessionOwner
@@ -38,6 +39,29 @@ class JdbcAuthSessionStore(
             .query { resultSet, _ -> resultSet.toSessionOwner() }
             .optional()
             .orElse(null)
+
+    override fun findSessions(
+        userId: Long,
+        now: Instant,
+    ): List<DeviceSession> =
+        jdbcClient
+            .sql(
+                """
+                SELECT id, device_name, created_at, last_used_at
+                FROM auth_sessions
+                WHERE user_id = :userId AND expires_at > :now
+                ORDER BY last_used_at DESC, id DESC
+                """.trimIndent(),
+            ).param("userId", userId)
+            .param("now", now.toDatabase())
+            .query { resultSet, _ ->
+                DeviceSession(
+                    id = resultSet.getLong("id"),
+                    deviceName = resultSet.getString("device_name"),
+                    createdAt = resultSet.getInstant("created_at"),
+                    lastUsedAt = resultSet.getInstant("last_used_at"),
+                )
+            }.list()
 
     override fun lockUser(
         userId: Long,

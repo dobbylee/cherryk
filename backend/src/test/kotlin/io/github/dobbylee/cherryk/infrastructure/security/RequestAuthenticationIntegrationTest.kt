@@ -217,7 +217,12 @@ class RequestAuthenticationIntegrationTest(
 
         val blocked = answers.filterValues { it == ONBOARDING_REQUIRED }.keys
         assertEquals(
-            setOf("GET" to "/api/v1/auth/me", "POST" to "/api/auth/refresh", "POST" to "/api/auth/logout"),
+            setOf(
+                "GET" to "/api/v1/auth/me",
+                "POST" to "/api/auth/refresh",
+                "POST" to "/api/auth/logout",
+                "POST" to "/api/v1/account/onboarding",
+            ),
             answers.keys - blocked,
         )
         assertTrue(blocked.size >= 15, "found only ${blocked.size} blocked endpoints")
@@ -228,8 +233,8 @@ class RequestAuthenticationIntegrationTest(
         val device = signIn(createUser(ageConfirmed = false))
         assertContains(get("/api/v1/auth/me", device.accessCookie).body, """"onboardingRequired":true""")
 
-        listOf("onboarding", "export", "deletion").forEach { action ->
-            assertEquals(404, post("/api/v1/account/$action", device.accessCookie).status, action)
+        mapOf("onboarding" to 400, "export" to 404, "deletion" to 404).forEach { (action, status) ->
+            assertEquals(status, post("/api/v1/account/$action", device.accessCookie).status, action)
             listOf(get("/api/v1/account/$action", device.accessCookie), post("/api/v1/account/$action/x", device.accessCookie))
                 .forEach { assertEquals(ONBOARDING_REQUIRED, "${it.status} ${it.body}", action) }
         }

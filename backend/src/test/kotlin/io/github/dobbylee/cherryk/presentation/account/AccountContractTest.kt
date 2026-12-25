@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.presentation.account
 
 import io.github.dobbylee.cherryk.application.account.AccountProfile
+import io.github.dobbylee.cherryk.application.auth.DeviceSession
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.ClassPathResource
@@ -33,6 +34,18 @@ class AccountContractTest {
             fixtures["onboardingResponse"],
             json(OnboardingResponse(AccountUserResponse.from(profile))),
         )
+        assertEquals(
+            fixtures["accountSessionsResponse"],
+            json(
+                AccountSessionsResponse.from(
+                    listOf(
+                        deviceSession(12, "Chrome on macOS", "2026-12-01T09:00:00Z", "2026-12-25T08:30:00.123456Z"),
+                        deviceSession(7, "Unknown device", "2026-11-20T21:15:00Z", "2026-11-20T21:15:00Z"),
+                    ),
+                    currentSessionId = 12,
+                ),
+            ),
+        )
         assertTrue(AccountUserResponse.from(profile.copy(ageConfirmedAt = null)).onboardingRequired)
     }
 
@@ -62,6 +75,13 @@ class AccountContractTest {
             assertNull(OnboardingRequest.fromJson(it), it.toString())
         }
     }
+
+    private fun deviceSession(
+        id: Long,
+        deviceName: String,
+        createdAt: String,
+        lastUsedAt: String,
+    ) = DeviceSession(id, deviceName, Instant.parse(createdAt), Instant.parse(lastUsedAt))
 
     private fun json(value: Any): JsonNode = objectMapper.valueToTree(value)
 }

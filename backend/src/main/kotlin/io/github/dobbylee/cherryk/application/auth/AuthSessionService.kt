@@ -156,7 +156,10 @@ class AuthSessionService(
             endSession(session, AuthEventType.SIGNED_OUT)
         }
 
-    /** Signs another device out. Returns false when [userId] has no such session. */
+    /** The signed-in devices of [userId], most recently used first. */
+    fun list(userId: Long): List<DeviceSession> = store.findSessions(userId, now())
+
+    /** Signs one device out. Returns false when [userId] has no such session. */
     fun revoke(
         userId: Long,
         sessionId: Long,

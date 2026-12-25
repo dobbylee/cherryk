@@ -237,6 +237,10 @@ class AuthFaults {
     @Volatile
     var databaseDown = false
 
+    /** The database goes down after this many more connections, for example after the sign-in check. */
+    @Volatile
+    var connectionsLeft: Int? = null
+
     @Volatile
     var roleLookupDown = false
 
@@ -249,6 +253,7 @@ class AuthFaults {
 
     fun clear() {
         databaseDown = false
+        connectionsLeft = null
         roleLookupDown = false
         onBegin = null
         lostCommit = null
@@ -347,7 +352,10 @@ private class FaultyDataSource(
     private val faults: AuthFaults,
 ) : DelegatingDataSource(target) {
     override fun getConnection(): Connection {
-        if (faults.databaseDown) {
+        val connectionsLeft = faults.connectionsLeft
+        faults.connectionsLeft = connectionsLeft?.dec()
+        if (faults.databaseDown || connectionsLeft == 0) {
+            faults.databaseDown = true
             throw SQLTransientConnectionException(TokenAuthTestConfiguration.SECRET_IN_MESSAGES)
         }
         return super.getConnection()

@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.presentation.account
 
 import io.github.dobbylee.cherryk.application.account.AccountProfile
+import io.github.dobbylee.cherryk.application.auth.DeviceSession
 import io.github.dobbylee.cherryk.application.auth.SignedInPrincipal
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import tools.jackson.databind.JsonNode
@@ -62,6 +63,38 @@ data class AccountResponse(
                 timeZone = profile.timeZone,
                 createdAt = profile.createdAt.toString(),
             )
+    }
+}
+
+data class AccountSessionsResponse(
+    val sessions: List<AccountSessionResponse>,
+) {
+    companion object {
+        fun from(
+            sessions: List<DeviceSession>,
+            currentSessionId: Long,
+        ) = AccountSessionsResponse(sessions.map { AccountSessionResponse.from(it, currentSessionId) })
+    }
+}
+
+data class AccountSessionResponse(
+    val id: String,
+    val deviceName: String,
+    val createdAt: String,
+    val lastUsedAt: String,
+    val current: Boolean,
+) {
+    companion object {
+        fun from(
+            session: DeviceSession,
+            currentSessionId: Long,
+        ) = AccountSessionResponse(
+            id = session.id.toString(),
+            deviceName = session.deviceName,
+            createdAt = session.createdAt.toString(),
+            lastUsedAt = session.lastUsedAt.toString(),
+            current = session.id == currentSessionId,
+        )
     }
 }
 
