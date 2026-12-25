@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import type { AuthSession } from "@/app/_hooks/use-auth-session";
 import { formatDate, formatDateTime } from "../_lib/format-time";
 import {
   useSignedInDevices,
@@ -11,12 +12,14 @@ import {
 } from "./settings-section";
 
 export function DevicesSection({
-  endSessionOn401,
+  session,
+  userId,
 }: {
-  endSessionOn401: (error: unknown) => boolean;
+  session: AuthSession;
+  userId: string;
 }) {
   const { devices, hasLoadError, notice, reload, signingOutId, signOutDevice } =
-    useSignedInDevices(endSessionOn401);
+    useSignedInDevices(userId, session);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   async function handleSignOut(device: SignedInDevice) {

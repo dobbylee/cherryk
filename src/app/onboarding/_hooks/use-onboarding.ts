@@ -48,7 +48,7 @@ export function useOnboarding(
     setIsSaving(true);
     setError(null);
     try {
-      if (!(await isStillSignedInAs(user.id))) {
+      if (!(await isStillSignedInAs(user.id, "Nothing was saved."))) {
         setIsSaving(false);
         return;
       }

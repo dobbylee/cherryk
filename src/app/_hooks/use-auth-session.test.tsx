@@ -115,18 +115,51 @@ describe("useAuthSession", () => {
     mocks.fetchCurrentUser.mockResolvedValue({
       user: { ...user, onboardingRequired: true },
     });
-    setAccountChangedNotice("Another account.");
+    setAccountChangedNotice("Nothing was saved.");
     (await renderSettled()).unmount();
 
     navigation.pathname = "/onboarding";
     const onboarding = await renderSettled();
     expect(onboarding.result.current).toMatchObject({
-      message: "Another account.",
+      message:
+        "This browser is now signed in to a different account. Nothing was saved.",
       messageTone: "neutral",
     });
     await act(() => onboarding.result.current.refresh());
     expect(onboarding.result.current.message).toBeNull();
   });
+
+  it.each([
+    ["no user", async () => ({ user: null }), "Result unknown.", "neutral"],
+    [
+      "a revoked session",
+      async () => {
+        throw new ApiRequestError("Please sign in.", 401, "session_revoked");
+      },
+      "Please sign in. Result unknown.",
+      "error",
+    ],
+  ])(
+    "keeps only the result of an account change that ends with %s",
+    async (_name, fetchCurrentUser, message, messageTone) => {
+      setAccountChangedNotice("Result unknown.");
+      mocks.fetchCurrentUser.mockImplementation(fetchCurrentUser);
+      const page = await renderSettled();
+      expect(page.result.current).toMatchObject({
+        status: "signed-out",
+        message,
+        messageTone,
+      });
+      page.unmount();
+
+      mocks.fetchCurrentUser.mockResolvedValue({ user: null });
+      const home = await renderSettled();
+      expect(home.result.current.message).toBe(message);
+      // Leaves no notice behind for the next test.
+      mocks.fetchCurrentUser.mockResolvedValue({ user });
+      await act(() => home.result.current.refresh());
+    },
+  );
 
   it("keeps the revoked-session reason for the page the user lands on", async () => {
     const message = "For your security, please sign in again.";

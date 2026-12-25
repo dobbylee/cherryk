@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { AuthSession } from "@/app/_hooks/use-auth-session";
 import { fetchAccountSessions, signOutAccountSession } from "@/lib/api/account";
 import { ApiRequestError } from "@/lib/api/client";
 import type { AccountSessionsResponse } from "@/lib/contracts/account";
@@ -11,7 +12,8 @@ export type SignedInDevice = AccountSessionsResponse["sessions"][number];
 type Notice = { text: string; tone: "error" | "success" };
 
 export function useSignedInDevices(
-  endSessionOn401: (error: unknown) => boolean,
+  userId: string,
+  { endSessionOn401, isStillSignedInAs, refresh }: AuthSession,
 ) {
   const [devices, setDevices] = useState<SignedInDevice[] | null>(null);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -33,6 +35,24 @@ export function useSignedInDevices(
     return () => invalidateLatestRequest(loadTracker);
   }, [load]);
 
+  /** Returns false when another account is signed in now. */
+  async function endDeviceSession(sessionId: string) {
+    try {
+      await signOutAccountSession(sessionId);
+      return true;
+    } catch (error) {
+      if (
+        !(error instanceof ApiRequestError) ||
+        error.code !== "session_not_found"
+      ) {
+        throw error;
+      }
+      // Either the device is already signed out, or the list belongs to an
+      // account that this browser is no longer signed in to.
+      return isStillSignedInAs(userId, "No other device was signed out.");
+    }
+  }
+
   /** Returns true when the device left the list. */
   async function signOutDevice(device: SignedInDevice) {
     if (signingOutId !== null) {
@@ -41,15 +61,9 @@ export function useSignedInDevices(
     setSigningOutId(device.id);
     setNotice(null);
     try {
-      await signOutAccountSession(device.id).catch((error: unknown) => {
-        // The device is already signed out, which is what was asked for.
-        if (
-          !(error instanceof ApiRequestError) ||
-          error.code !== "session_not_found"
-        ) {
-          throw error;
-        }
-      });
+      if (!(await endDeviceSession(device.id))) {
+        return false;
+      }
       setDevices(
         (current) => current?.filter(({ id }) => id !== device.id) ?? null,
       );
@@ -77,6 +91,8 @@ export function useSignedInDevices(
     notice,
     reload: () => {
       setHasLoadError(false);
+      // The account may have changed since the page was opened.
+      void refresh();
       void load();
     },
     signingOutId,

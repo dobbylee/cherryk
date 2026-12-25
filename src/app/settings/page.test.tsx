@@ -307,7 +307,9 @@ describe("SettingsPage", () => {
       Response.json({ ...account, email: "other@example.com" });
     answers[DELETION] = failure(409, "account_changed");
     confirmDeletion();
-    const notice = await screen.findByText(/so we didn’t delete anything/);
+    const notice = await screen.findByText(
+      /different account\. Nothing was deleted\./,
+    );
     expect(document.activeElement).toBe(notice);
     expect(await screen.findByText("other@example.com")).toBeTruthy();
     expect(screen.queryByLabelText("Type DELETE to confirm")).toBeNull();
@@ -326,12 +328,69 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
   });
 
+  it("does not report another account's 404 as a signed-out device", async () => {
+    await openSettings();
+    answers[REMOTE_SIGN_OUT] = failure(404, "session_not_found");
+    answers[ME] = () => Response.json({ user: otherUser });
+    answers[SESSIONS] = () => Response.json({ sessions: [currentDevice] });
+    press(`Sign out ${otherDevice.deviceName}`);
+    expect(
+      await screen.findByText(
+        /different account\. No other device was signed out\./,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/is signed out\./)).toBeNull();
+    expect(
+      await screen.findByText("No other devices are signed in."),
+    ).toBeTruthy();
+  });
+
+  it("does not report a device as signed out when the account is unknown", async () => {
+    await openSettings();
+    answers[REMOTE_SIGN_OUT] = failure(404, "session_not_found");
+    answers[ME] = failure(503);
+    press(`Sign out ${otherDevice.deviceName}`);
+    expect(await screen.findByText(/We couldn’t confirm that/)).toBeTruthy();
+    expect(screen.getByText(otherDevice.deviceName)).toBeTruthy();
+
+    answers[ME] = () => Response.json({ user: null });
+    press(`Sign out ${otherDevice.deviceName}`);
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
+    expect(screen.queryByText(/is signed out\./)).toBeNull();
+  });
+
+  it("does not save another account's data as a file", async () => {
+    const createObjectURL = vi.fn(() => "blob:1");
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    await openSettings();
+    answers[ME] = () => Response.json({ user: otherUser });
+    press("Download my data");
+    expect(
+      await screen.findByText(/different account\. Nothing was downloaded\./),
+    ).toBeTruthy();
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("shows the current account after retrying a failed load", async () => {
+    answers[ACCOUNT] = failure(500);
+    render(<SettingsPage />);
+    await screen.findByText("We couldn’t load your profile.");
+    answers[ACCOUNT] = () => Response.json(account);
+    answers[ME] = () => Response.json({ user: otherUser });
+    press("Try again");
+    expect(
+      await screen.findByRole("button", { name: "Other account menu" }),
+    ).toBeTruthy();
+  });
+
   it("does not save settings to another account", async () => {
     await openSettings();
     fireEvent.click(screen.getByRole("radio", { name: /^Intermediate/ }));
     answers[ME] = () => Response.json({ user: otherUser });
     press("Save changes");
-    expect(await screen.findByText(/so nothing was saved/)).toBeTruthy();
+    expect(
+      await screen.findByText(/different account\. Nothing was saved\./),
+    ).toBeTruthy();
     expect(requestsTo(UPDATE)).toEqual([]);
   });
 

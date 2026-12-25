@@ -38,8 +38,8 @@ export function useAccountDeletion(
     router.replace("/");
   }
 
-  function showCurrentAccount(message: string) {
-    setAccountChangedNotice(message);
+  function showCurrentAccount(result: string) {
+    setAccountChangedNotice(result);
     setState({ status: "idle", message: null });
     void refreshSession();
   }
@@ -62,12 +62,10 @@ export function useAccountDeletion(
           "neutral",
         );
       case "account-changed":
-        return showCurrentAccount(
-          "This browser is now signed in to a different account, so we didn’t delete anything.",
-        );
+        return showCurrentAccount("Nothing was deleted.");
       case "account-changed-unclear":
         return showCurrentAccount(
-          "This browser is now signed in to a different account. We couldn’t confirm whether the previous account was deleted.",
+          "We couldn’t confirm whether the previous account was deleted.",
         );
       case "not-deleted":
         return setState({

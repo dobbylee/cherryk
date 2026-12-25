@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { AuthSession } from "@/app/_hooks/use-auth-session";
 import { exportAccountData } from "@/lib/api/account";
 
 const FILE_NAME = "cherryk-data.json";
@@ -8,17 +9,25 @@ const FILE_NAME = "cherryk-data.json";
 type DownloadStatus = "idle" | "loading" | "done" | "error";
 
 export function DownloadDataButton({
-  endSessionOn401,
+  session: { endSessionOn401, isStillSignedInAs },
+  userId,
 }: {
-  endSessionOn401: (error: unknown) => boolean;
+  session: AuthSession;
+  userId: string;
 }) {
   const [status, setStatus] = useState<DownloadStatus>("idle");
 
   async function handleDownload() {
     setStatus("loading");
     try {
-      saveFile(await exportAccountData());
-      setStatus("done");
+      const file = await exportAccountData();
+      // Checked last, so that another account's data is never saved as this one's.
+      if (await isStillSignedInAs(userId, "Nothing was downloaded.")) {
+        saveFile(file);
+        setStatus("done");
+      } else {
+        setStatus("idle");
+      }
     } catch (error) {
       if (!endSessionOn401(error)) {
         setStatus("error");

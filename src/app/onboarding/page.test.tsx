@@ -247,7 +247,9 @@ describe("OnboardingPage", () => {
     answers[ME] = () =>
       Response.json({ user: { ...newUser, id: "2", displayName: "Other" } });
     press("Continue");
-    const notice = await screen.findByText(/so nothing was saved/);
+    const notice = await screen.findByText(
+      /different account\. Nothing was saved\./,
+    );
     expect(document.activeElement).toBe(notice);
     expect(
       screen.getByRole("heading", { name: "Welcome, Other" }),

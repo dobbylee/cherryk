@@ -14,7 +14,7 @@ type Notice = { text: string; tone: "error" | "neutral" | "success" };
 
 export function useAccountSettings(
   userId: string,
-  { endSessionOn401, isStillSignedInAs }: AuthSession,
+  { endSessionOn401, isStillSignedInAs, refresh }: AuthSession,
 ) {
   const [account, setAccount] = useState<AccountResponse | null>(null);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -52,7 +52,7 @@ export function useAccountSettings(
     setIsSaving(true);
     setNotice(null);
     try {
-      if (!(await isStillSignedInAs(userId))) {
+      if (!(await isStillSignedInAs(userId, "Nothing was saved."))) {
         return;
       }
       // Show the answer: the server replaces old time zone names.
@@ -80,6 +80,8 @@ export function useAccountSettings(
     notice,
     reload: () => {
       setHasLoadError(false);
+      // The account may have changed since the page was opened.
+      void refresh();
       void load();
     },
     save,

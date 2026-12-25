@@ -20,7 +20,7 @@ export function SettingsContent({
   session: AuthSession;
   user: AuthUser;
 }) {
-  const { endSessionOn401, message, messageTone, refresh, status } = session;
+  const { message, messageTone, refresh, status } = session;
   const settings = useAccountSettings(user.id, session);
   const deletion = useAccountDeletion(user.id, refresh);
 
@@ -43,13 +43,13 @@ export function SettingsContent({
         ) : null}
 
         <AccountSections settings={settings} />
-        <DevicesSection endSessionOn401={endSessionOn401} />
+        <DevicesSection session={session} userId={user.id} />
         <SettingsSection
           description="Get a JSON file with your account, corrections, quiz answers, and sign-in records."
           id="download-title"
           title="Download your data"
         >
-          <DownloadDataButton endSessionOn401={endSessionOn401} />
+          <DownloadDataButton session={session} userId={user.id} />
         </SettingsSection>
         <DeleteAccountSection
           accountName={

@@ -46,9 +46,22 @@ export function setSignedOutNotice(message: string, tone: MessageTone) {
   pendingNotice = { message, tone, isForSignedIn: false };
 }
 
-/** Refresh the session afterwards to show the account that is signed in now. */
-export function setAccountChangedNotice(message: string) {
-  pendingNotice = { message, tone: "neutral", isForSignedIn: true };
+/**
+ * result says what happened to the request, and must also make sense alone in case
+ * nobody is signed in anymore. Refresh the session afterwards to show the account
+ * that is signed in now.
+ */
+export function setAccountChangedNotice(result: string) {
+  pendingNotice = { message: result, tone: "neutral", isForSignedIn: true };
+}
+
+/** Keeps the result of an account change that no page has shown yet. */
+function noteSignOut(reason: string | null, tone: MessageTone) {
+  const result = pendingNotice?.isForSignedIn ? pendingNotice.message : null;
+  const message = [reason, result].filter(Boolean).join(" ");
+  if (message) {
+    setSignedOutNotice(message, reason ? tone : "neutral");
+  }
 }
 
 export function useAuthSession() {
@@ -83,7 +96,9 @@ export function useAuthSession() {
       }
       setSession({
         status: resolved.status,
-        message: notice?.message ?? null,
+        message: notice
+          ? `This browser is now signed in to a different account. ${notice.message}`
+          : null,
         messageTone: notice?.tone ?? "error",
         user: isReady ? resolved.user : null,
         onboardingUser: isReady ? null : resolved.user,
@@ -91,16 +106,21 @@ export function useAuthSession() {
       return;
     }
 
-    if (resolved.status === "signed-out" && resolved.message) {
-      setSignedOutNotice(resolved.message, "error");
+    if (resolved.status === "unavailable") {
+      setSession({
+        ...initialState,
+        status: resolved.status,
+        message: resolved.message,
+      });
+      return;
     }
+
+    noteSignOut(resolved.message, "error");
     setSession({
       ...initialState,
       status: resolved.status,
-      message: resolved.message ?? pendingNotice?.message ?? null,
-      messageTone: resolved.message
-        ? "error"
-        : (pendingNotice?.tone ?? "error"),
+      message: pendingNotice?.message ?? null,
+      messageTone: pendingNotice?.tone ?? "error",
     });
   }, [isOnboardingPage]);
 
@@ -123,9 +143,9 @@ export function useAuthSession() {
       return false;
     }
     if (error.code === "session_revoked") {
-      setSignedOutNotice(error.message, "error");
+      noteSignOut(error.message, "error");
     } else if (notice) {
-      setSignedOutNotice(notice, "neutral");
+      noteSignOut(notice, "neutral");
     }
     invalidateLatestRequest(requestRef);
     setSession({ ...initialState, status: "signed-out" });
@@ -133,19 +153,19 @@ export function useAuthSession() {
   }, []);
 
   /**
-   * Another tab can sign in to a different account. Then this tells the person
-   * that nothing was saved, and shows the current account.
+   * Another tab can sign in to a different account. Then this shows that account
+   * with changedResult. Throws when the account cannot be confirmed.
    */
   const isStillSignedInAs = useCallback(
-    async (userId: string) => {
+    async (userId: string, changedResult: string) => {
       const { user } = await fetchCurrentUser();
-      // When signed out, the request itself answers 401.
-      if (!user || user.id === userId) {
+      if (!user) {
+        throw new ApiRequestError("Authentication required.", 401);
+      }
+      if (user.id === userId) {
         return true;
       }
-      setAccountChangedNotice(
-        "This browser is now signed in to a different account, so nothing was saved.",
-      );
+      setAccountChangedNotice(changedResult);
       void refresh();
       return false;
     },

@@ -19,7 +19,7 @@ export function OnboardingContent({
   session: AuthSession;
   user: AuthUser;
 }) {
-  const { endSessionOn401, message, messageTone, refresh, status } = session;
+  const { message, messageTone, refresh, status } = session;
   const onboarding = useOnboarding(user, session);
   const { deletionReason, returnedFrom, returnToForm } = onboarding;
   const deletion = useAccountDeletion(user.id, refresh);
@@ -97,7 +97,7 @@ export function OnboardingContent({
               time.
             </p>
           </div>
-          <DownloadDataButton endSessionOn401={endSessionOn401} />
+          <DownloadDataButton session={session} userId={user.id} />
         </section>
 
         {deletionReason ? null : (
