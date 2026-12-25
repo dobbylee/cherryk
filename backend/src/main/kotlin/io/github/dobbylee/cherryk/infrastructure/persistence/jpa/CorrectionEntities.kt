@@ -2,7 +2,10 @@ package io.github.dobbylee.cherryk.infrastructure.persistence.jpa
 
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
 import jakarta.persistence.Convert
@@ -115,6 +118,22 @@ class CorrectionMistakeEntity(
     @field:Convert(converter = GrammarTagConverter::class)
     @field:Column(nullable = false, columnDefinition = "text")
     var tag: GrammarTag = tag
+        protected set
+
+    /** NULL until the row has been classified; read it through categoryOf(). */
+    @field:Convert(converter = LearningCategoryConverter::class)
+    @field:Column(name = "category_code", columnDefinition = "text")
+    var categoryCode: LearningCategory? = null
+        protected set
+
+    @field:Convert(converter = DetailTagConverter::class)
+    @field:Column(name = "detail_tag", columnDefinition = "text")
+    var detailTag: DetailTag? = null
+        protected set
+
+    @field:Convert(converter = ErrorPatternConverter::class)
+    @field:Column(name = "error_pattern", columnDefinition = "text")
+    var errorPattern: ErrorPattern? = null
         protected set
 
     @field:Column(name = "original_part", columnDefinition = "text")

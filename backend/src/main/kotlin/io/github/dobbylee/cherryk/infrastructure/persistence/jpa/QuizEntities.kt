@@ -1,6 +1,9 @@
 package io.github.dobbylee.cherryk.infrastructure.persistence.jpa
 
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
@@ -47,6 +50,22 @@ class QuizEntity(
     @field:Convert(converter = GrammarTagConverter::class)
     @field:Column(nullable = false, columnDefinition = "text")
     var tag: GrammarTag = tag
+        protected set
+
+    /** NULL until the row has been classified; read it through categoryOf(). */
+    @field:Convert(converter = LearningCategoryConverter::class)
+    @field:Column(name = "category_code", columnDefinition = "text")
+    var categoryCode: LearningCategory? = null
+        protected set
+
+    @field:Convert(converter = DetailTagConverter::class)
+    @field:Column(name = "detail_tag", columnDefinition = "text")
+    var detailTag: DetailTag? = null
+        protected set
+
+    @field:Convert(converter = ErrorPatternConverter::class)
+    @field:Column(name = "error_pattern", columnDefinition = "text")
+    var errorPattern: ErrorPattern? = null
         protected set
 
     @field:Convert(converter = QuizTypeConverter::class)
@@ -165,6 +184,8 @@ class QuizEntity(
                     },
             answerExplanationEn = answerExplanationEn,
             quizType = quizType,
+            detailTag = detailTag,
+            errorPattern = errorPattern,
         )
 
     fun editDraft(
@@ -173,6 +194,7 @@ class QuizEntity(
     ) {
         require(status == QuizStatus.DRAFT) { "Only draft quizzes are editable." }
 
+        classify(content)
         tag = content.tag
         difficulty = content.difficulty
         questionEn = content.questionEn
@@ -220,6 +242,14 @@ class QuizEntity(
         updatedAt = now
     }
 
+    /** Call before changing [tag]: a category without a detail tag belongs to that tag. */
+    private fun classify(content: QuizContent) {
+        val currentCategory = categoryCode.takeIf { content.tag == tag }
+        categoryCode = content.detailTag?.category ?: currentCategory
+        detailTag = content.detailTag
+        errorPattern = content.errorPattern
+    }
+
     private fun replaceChoices(choices: List<QuizChoiceContent>) {
         if (choiceEntities.isEmpty()) {
             choices.sortedBy(QuizChoiceContent::sortOrder).forEach { choice ->
@@ -265,6 +295,7 @@ class QuizEntity(
                 createdAt = now,
                 updatedAt = now,
             ).apply {
+                classify(content)
                 content.choices.sortedBy(QuizChoiceContent::sortOrder).forEach { choice ->
                     addChoice(
                         text = choice.text,

@@ -1,5 +1,7 @@
 package io.github.dobbylee.cherryk.domain.quiz
 
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 
@@ -22,6 +24,9 @@ data class QuizContent(
     val choices: List<QuizChoiceContent>,
     val answerExplanationEn: String,
     val quizType: QuizType = QuizType.GRAMMAR,
+    // Classification metadata: never part of fingerprint() or learningTarget().
+    val detailTag: DetailTag? = null,
+    val errorPattern: ErrorPattern? = null,
 ) {
     init {
         require(questionEn.isNotBlank()) { "Quiz question must not be blank." }

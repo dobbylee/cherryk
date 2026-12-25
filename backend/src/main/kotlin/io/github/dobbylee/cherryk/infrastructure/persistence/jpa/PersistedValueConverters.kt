@@ -2,7 +2,10 @@ package io.github.dobbylee.cherryk.infrastructure.persistence.jpa
 
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
 import io.github.dobbylee.cherryk.domain.quiz.QuizSource
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
@@ -23,6 +26,27 @@ class GrammarTagConverter : AttributeConverter<GrammarTag, String> {
     override fun convertToDatabaseColumn(attribute: GrammarTag): String = attribute.databaseValue
 
     override fun convertToEntityAttribute(dbData: String): GrammarTag = GrammarTag.fromDatabase(dbData)
+}
+
+@Converter
+class LearningCategoryConverter : AttributeConverter<LearningCategory?, String?> {
+    override fun convertToDatabaseColumn(attribute: LearningCategory?): String? = attribute?.databaseValue
+
+    override fun convertToEntityAttribute(dbData: String?): LearningCategory? = dbData?.let(LearningCategory::fromDatabase)
+}
+
+@Converter
+class DetailTagConverter : AttributeConverter<DetailTag?, String?> {
+    override fun convertToDatabaseColumn(attribute: DetailTag?): String? = attribute?.databaseValue
+
+    override fun convertToEntityAttribute(dbData: String?): DetailTag? = dbData?.let(DetailTag::fromDatabase)
+}
+
+@Converter
+class ErrorPatternConverter : AttributeConverter<ErrorPattern?, String?> {
+    override fun convertToDatabaseColumn(attribute: ErrorPattern?): String? = attribute?.databaseValue
+
+    override fun convertToEntityAttribute(dbData: String?): ErrorPattern? = dbData?.let(ErrorPattern::fromDatabase)
 }
 
 @Converter

@@ -3,7 +3,10 @@ package io.github.dobbylee.cherryk.infrastructure.persistence.jpa
 import io.github.dobbylee.cherryk.PostgreSqlIntegrationTest
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import io.github.dobbylee.cherryk.domain.quiz.QuizSource
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.user.UserLevel
@@ -20,6 +23,7 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @SpringBootTest
@@ -133,5 +137,42 @@ class JpaMappingIntegrationTest(
                 UserTagStatId(user.id, GrammarTag.PARTICLE_LOCATION),
             )
         assertEquals(1, tagStat.count)
+    }
+
+    @Test
+    fun `correction mistakes are stored unclassified and read a stored classification`() {
+        val user = userRepository.save(UserEntity(displayName = "Classification reader"))
+        val correction =
+            CorrectionEntity(
+                userId = user.id,
+                inputType = CorrectionInputType.TEXT,
+                originalText = "저 학생이에요.",
+                correctedText = "저는 학생이에요.",
+            ).apply {
+                addMistake(GrammarTag.PARTICLE_TOPIC, "저", "저는", "Add 는.", MistakeSeverity.MINOR)
+            }
+        correctionRepository.saveAndFlush(correction)
+        entityManager.clear()
+
+        val unclassified = correctionRepository.findById(correction.id).orElseThrow().mistakes.single()
+        assertNull(unclassified.categoryCode)
+        assertNull(unclassified.detailTag)
+        assertNull(unclassified.errorPattern)
+
+        entityManager
+            .createNativeQuery(
+                """
+                UPDATE correction_mistakes
+                SET category_code = 'particles', detail_tag = 'particle_topic', error_pattern = 'omission'
+                WHERE id = :id
+                """.trimIndent(),
+            ).setParameter("id", unclassified.id)
+            .executeUpdate()
+        entityManager.clear()
+
+        val classified = correctionRepository.findById(correction.id).orElseThrow().mistakes.single()
+        assertEquals(LearningCategory.PARTICLES, classified.categoryCode)
+        assertEquals(DetailTag.PARTICLE_TOPIC, classified.detailTag)
+        assertEquals(ErrorPattern.OMISSION, classified.errorPattern)
     }
 }

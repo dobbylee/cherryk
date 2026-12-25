@@ -314,6 +314,84 @@ class QuizCommandServiceIntegrationTest(
     }
 
     @Test
+    fun `new drafts stay unclassified and revisions keep a migrated classification`() {
+        val ids = mutableListOf<Long>()
+        val migrated = StoredClassification("missing_word", "particles", "particle_object", "omission")
+        try {
+            val original =
+                service.createDraft(content().copy(tag = GrammarTag.MISSING_WORD), NOW)
+            ids += original.quizId
+            assertEquals(
+                StoredClassification("missing_word", null, null, null),
+                classification(original.quizId),
+            )
+            service.approveDraft(original.quizId, NOW.plusSeconds(1))
+            jdbcClient
+                .sql(
+                    """
+                    UPDATE quiz_questions
+                    SET category_code = 'particles', detail_tag = 'particle_object', error_pattern = 'omission'
+                    WHERE id = :id
+                    """.trimIndent(),
+                ).param("id", original.quizId)
+                .update()
+
+            val revision =
+                assertIs<QuizCommandResult.Success>(
+                    service.createRevision(original.quizId, NOW.plusSeconds(2)),
+                )
+            ids += revision.quizId
+            assertEquals(migrated, classification(revision.quizId))
+
+            // The current admin screen always sends the unchanged tag.
+            listOf(
+                QuizDraftUpdate(answerExplanationEn = "Clearer."),
+                QuizDraftUpdate(tag = GrammarTag.MISSING_WORD, questionEn = "Choose the missing part."),
+            ).forEachIndexed { index, update ->
+                assertIs<QuizCommandResult.Success>(
+                    service.updateDraft(revision.quizId, update, NOW.plusSeconds(3L + index)),
+                )
+                assertEquals(migrated, classification(revision.quizId))
+                assertEquals(fingerprint(original.quizId), fingerprint(revision.quizId))
+            }
+            service.approveDraft(revision.quizId, NOW.plusSeconds(5))
+            assertEquals(migrated, classification(revision.quizId))
+            assertEquals(migrated, classification(original.quizId))
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
+    fun `changing a draft tag drops the classification of the old tag`() {
+        val ids = mutableListOf<Long>()
+        try {
+            val created = service.createDraft(content(), NOW)
+            ids += created.quizId
+            listOf(
+                "category_code = 'particles', detail_tag = 'particle_object'",
+                "category_code = 'particles'",
+            ).zip(listOf(GrammarTag.HONORIFIC, GrammarTag.SPACING)).forEach { (stored, tag) ->
+                jdbcClient
+                    .sql("UPDATE quiz_questions SET $stored WHERE id = :id")
+                    .param("id", created.quizId)
+                    .update()
+
+                assertIs<QuizCommandResult.Success>(
+                    service.updateDraft(created.quizId, QuizDraftUpdate(tag = tag), NOW.plusSeconds(1)),
+                )
+
+                assertEquals(
+                    StoredClassification(tag.databaseValue, null, null, null),
+                    classification(created.quizId),
+                )
+            }
+        } finally {
+            deleteQuizzes(ids)
+        }
+    }
+
+    @Test
     fun `long grammar learning targets use a fixed width history identity`() {
         val longContent =
             content("long-${UUID.randomUUID()}").copy(
@@ -625,6 +703,26 @@ class QuizCommandServiceIntegrationTest(
                 )
             }.single()
 
+    private fun classification(id: Long): StoredClassification =
+        jdbcClient
+            .sql("SELECT tag, category_code, detail_tag, error_pattern FROM quiz_questions WHERE id = :id")
+            .param("id", id)
+            .query { resultSet, _ ->
+                StoredClassification(
+                    tag = resultSet.getString("tag"),
+                    category = resultSet.getString("category_code"),
+                    detailTag = resultSet.getString("detail_tag"),
+                    errorPattern = resultSet.getString("error_pattern"),
+                )
+            }.single()
+
+    private fun fingerprint(id: Long): String =
+        jdbcClient
+            .sql("SELECT content_fingerprint FROM quiz_questions WHERE id = :id")
+            .param("id", id)
+            .query(String::class.java)
+            .single()
+
     private fun findRejection(id: Long): StoredRejection =
         jdbcClient
             .sql(
@@ -718,6 +816,13 @@ private data class StoredQuiz(
     val status: String,
     val questionEn: String,
     val supersedesQuizId: Long?,
+)
+
+private data class StoredClassification(
+    val tag: String,
+    val category: String?,
+    val detailTag: String?,
+    val errorPattern: String?,
 )
 
 private data class StoredRejection(

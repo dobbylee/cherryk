@@ -84,6 +84,8 @@ sourceSets {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Read by LearningClassificationMigrationTest.
+    inputs.file("../ops/reconcile-learning.sql")
     // A DSN exported in the developer's shell must not receive test failures.
     environment("SENTRY_DSN", "")
 }

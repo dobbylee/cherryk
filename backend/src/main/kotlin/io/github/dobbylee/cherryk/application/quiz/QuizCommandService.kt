@@ -31,8 +31,9 @@ data class QuizDraftUpdate(
         }
     }
 
-    fun applyTo(content: QuizContent): QuizContent =
-        QuizContent(
+    fun applyTo(content: QuizContent): QuizContent {
+        val keepsClassification = tag == null || tag == content.tag
+        return QuizContent(
             tag = tag ?: content.tag,
             difficulty = difficulty ?: content.difficulty,
             questionEn = questionEn ?: content.questionEn,
@@ -40,7 +41,10 @@ data class QuizDraftUpdate(
             choices = choices ?: content.choices,
             answerExplanationEn = answerExplanationEn ?: content.answerExplanationEn,
             quizType = content.quizType,
+            detailTag = content.detailTag.takeIf { keepsClassification },
+            errorPattern = content.errorPattern.takeIf { keepsClassification },
         )
+    }
 }
 
 enum class QuizCommandFailure {

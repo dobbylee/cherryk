@@ -1,5 +1,7 @@
 package io.github.dobbylee.cherryk.domain.quiz
 
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import org.junit.jupiter.api.Test
@@ -134,6 +136,19 @@ class QuizContentTest {
             "882b70fac68cb46c00e6110918e6e98ca23ed28a57c55aa0d0420fd540800872",
             grammar.fingerprint(),
         )
+    }
+
+    @Test
+    fun `classification changes neither the fingerprint nor the learning target`() {
+        val unclassified = grammarContent()
+        val classified =
+            unclassified.copy(
+                detailTag = DetailTag.PARTICLE_OBJECT,
+                errorPattern = ErrorPattern.OMISSION,
+            )
+
+        assertEquals(unclassified.fingerprint(), classified.fingerprint())
+        assertEquals(unclassified.learningTarget(), classified.learningTarget())
     }
 
     private fun vocabularyContent(

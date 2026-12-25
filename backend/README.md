@@ -41,6 +41,98 @@ previous image still starts, but a request that names a rejected quiz id directl
 returns `500` instead of `404` until the newer image is redeployed. No data is lost
 and learner recommendations are unaffected.
 
+## Learning classification
+
+`V13__learning_classification.sql` adds the `learning_categories` and
+`learning_detail_tags` reference tables and the nullable `category_code`,
+`detail_tag`, and `error_pattern` columns on `correction_mistakes` and
+`quiz_questions`. It classifies existing rows by rule only: every row gets a
+category, and an uncertain detail tag or pattern stays `NULL`. The existing `tag`,
+fingerprints, learning targets, approved content, and `updated_at` do not change.
+A stored tag outside the 11 known ones aborts and rolls back the whole migration.
+
+New corrections and drafts leave the three columns `NULL`, as does the previous
+image. That state is safe: no API reads the columns, and `categoryOf()` derives the
+category from `tag`. The columns are not filled with the category alone because
+`category_code IS NULL` is how the reconcile script finds rows that still need the
+full mapping.
+
+V13 rewrites existing rows, so deploy it under `write-frozen` on both boundaries
+(see "Maintenance write block"). `ALTER TABLE` holds locks on both tables until the
+migration commits, and frozen writes make the before and after comparison exact.
+The deployment wrapper expects public `auth/me` to answer, so it fails and rolls
+back while maintenance mode is on. Therefore:
+
+1. Before pushing `main`, stop the dedicated runner so the deployment waits, and set
+   Vercel to `write-frozen` and redeploy it. The push also deploys Vercel, so the
+   setting must already be in place.
+2. Push `main`. The digest exists only after CI and the GHCR publish succeed.
+3. Switch the running backend to `write-frozen`, verify a fresh backup, and run the
+   queries below. Record counts and hashes only.
+4. Start the published digest once as a private temporary container so that it only
+   applies the migration, then compare the results. Publish no port and do not give
+   it the `backend` network alias, so no request can reach it.
+5. Remove that container and any temporary credential file.
+6. Keep the old backend running in `write-frozen` and turn the mode off only in the
+   backend environment file. Then turn it off in Vercel and redeploy. Resume the
+   runner only after that deployment is Ready in Production: the wrapper checks
+   public `auth/me` once and rolls back on a `503`. It then starts the same digest
+   with writes enabled.
+
+If a check failed, cancel the waiting deployment before resuming the runner.
+
+Deploy this version together with the release that classifies new corrections and
+drafts. If it goes out alone, rows written until that release stay unclassified, and
+that release needs the reconcile script below.
+
+Run these before and after V13. The results must be identical, and the first may
+list only the 11 known tags:
+
+```sql
+SELECT 'mistake' AS source, tag, count(*) FROM correction_mistakes GROUP BY tag
+UNION ALL
+SELECT 'quiz', tag, count(*) FROM quiz_questions GROUP BY tag
+ORDER BY 1, 2;
+SELECT md5(string_agg(concat_ws('|', id, tag, difficulty, content_fingerprint, updated_at), ',' ORDER BY id))
+FROM quiz_questions;
+SELECT md5(string_agg(target::text, ',' ORDER BY id)) FROM quiz_learning_targets target;
+```
+
+After V13, the first query must return zero twice, and the second may pair a tag
+only with its own category. `missing_word` may pair with `particles` or
+`word_choice`:
+
+```sql
+SELECT (SELECT count(*) FROM correction_mistakes WHERE category_code IS NULL),
+       (SELECT count(*) FROM quiz_questions WHERE category_code IS NULL);
+SELECT tag, category_code, detail_tag, error_pattern, count(*)
+FROM (
+    SELECT tag, category_code, detail_tag, error_pattern FROM correction_mistakes
+    UNION ALL
+    SELECT tag, category_code, detail_tag, error_pattern FROM quiz_questions
+) classified
+GROUP BY 1, 2, 3, 4
+ORDER BY 1, 2, 3, 4;
+```
+
+The previous image starts and writes on the V13 schema, so an image rollback needs
+no schema change. Flyway does not run V13 again afterwards. Once the newer image is
+back, run `ops/reconcile-learning.sql` with explicit approval. It applies the same
+mapping to rows without a category, and maps a draft again if the previous image
+changed its tag. Running it again changes nothing.
+
+It never changes a classification that an approved quiz already has. A quiz whose
+tag was changed and approved during the rollback therefore stays mismatched, and the
+script lists its internal id, status, and codes under `mismatched_quiz_id`. To fix an
+approved one, create a revision and run the script again before approving it. A
+revision copies the old classification, and the script maps it again only while it is
+a draft. From a checkout on an operator machine:
+
+```bash
+ssh <host> 'sudo docker exec -i <postgres container> psql -U <user> -d <database> -v ON_ERROR_STOP=1' \
+  < ops/reconcile-learning.sql
+```
+
 ## AI usage limits
 
 Corrections and OCR reserve usage before the provider call and release it when the
