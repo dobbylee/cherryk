@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.application.quiz
 
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.categoryOf
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.github.dobbylee.cherryk.learning.api.TopLearningTags
@@ -161,6 +162,7 @@ class QuizRecommendationServiceTest {
             id = id,
             quizType = quizType,
             tag = tag,
+            category = categoryOf(detailTag = null, tag = tag),
             difficulty = UserLevel.BEGINNER,
             questionEn = "Question $id",
             sentenceKo = "문장 $id",

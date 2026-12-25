@@ -1,10 +1,17 @@
 package io.github.dobbylee.cherryk.presentation.correction
 
+import io.github.dobbylee.cherryk.application.correction.CorrectionMistake
+import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
+import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.ClassPathResource
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class CorrectionContractTest {
     private val objectMapper = jacksonObjectMapper()
@@ -39,6 +46,7 @@ class CorrectionContractTest {
                         listOf(
                             CorrectionMistakeResponse(
                                 tag = "particle_location",
+                                category = "particles",
                                 originalPart = "학교에",
                                 correctedPart = "학교에서",
                                 explanationEn = "The action 공부했어요 happens at school.",
@@ -50,5 +58,35 @@ class CorrectionContractTest {
             )
 
         assertEquals(fixtures.get("correctionResponse"), actual)
+    }
+
+    @Test
+    fun `every classification maps to a v1 tag and category without the internal fields`() {
+        val publicFields =
+            fixtures.get("correctionResponse").get("mistakes").get(0).propertyNames().toSet()
+        val tags = GrammarTag.entries.map(GrammarTag::databaseValue)
+        val categories = LearningCategory.entries.map(LearningCategory::databaseValue)
+
+        DetailTag.entries.forEach { detailTag ->
+            (ErrorPattern.entries + null).forEach { errorPattern ->
+                val actual: JsonNode =
+                    objectMapper.valueToTree(
+                        CorrectionMistakeResponse.from(
+                            CorrectionMistake(
+                                detailTag = detailTag,
+                                errorPattern = errorPattern,
+                                originalPart = "원문",
+                                correctedPart = "교정",
+                                explanationEn = "Explanation.",
+                                severity = MistakeSeverity.MINOR,
+                            ),
+                        ),
+                    )
+
+                assertEquals(publicFields, actual.propertyNames().toSet())
+                assertTrue(actual.get("tag").stringValue() in tags)
+                assertTrue(actual.get("category").stringValue() in categories)
+            }
+        }
     }
 }

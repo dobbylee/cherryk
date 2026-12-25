@@ -1,8 +1,21 @@
 package io.github.dobbylee.cherryk.infrastructure.provider.openai
 
+import io.github.dobbylee.cherryk.application.correction.CorrectionApplicationService
+import io.github.dobbylee.cherryk.application.correction.CorrectionOutputGuard
+import io.github.dobbylee.cherryk.application.correction.CorrectionPersistence
+import io.github.dobbylee.cherryk.application.correction.CorrectionPersistenceInput
 import io.github.dobbylee.cherryk.application.correction.CorrectionProviderException
 import io.github.dobbylee.cherryk.application.correction.CorrectionProviderInput
+import io.github.dobbylee.cherryk.application.correction.CorrectionRequest
+import io.github.dobbylee.cherryk.application.correction.PersistedCorrection
+import io.github.dobbylee.cherryk.application.usage.FakeUsageRateLimiter
+import io.github.dobbylee.cherryk.application.usage.UsageFeature
+import io.github.dobbylee.cherryk.application.usage.UsageQuota
+import io.github.dobbylee.cherryk.application.usage.UsageReservation
+import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -25,9 +38,11 @@ import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.SocketTimeoutException
+import java.time.Clock
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class OpenAiCorrectionProviderTest {
     private val meterRegistry = SimpleMeterRegistry()
@@ -68,6 +83,10 @@ class OpenAiCorrectionProviderTest {
                     objectMapper.readTree(EXPECTED_CORRECTION_FORMAT),
                     requestJson["text"]["format"],
                 )
+                val instructions = requestJson["instructions"].stringValue()
+                DetailTag.entries.forEach { tag ->
+                    assertTrue("\n- ${tag.databaseValue}: " in instructions, tag.databaseValue)
+                }
             }
             .andRespond(
                 withSuccess(
@@ -77,7 +96,8 @@ class OpenAiCorrectionProviderTest {
                           "correctedText": "저는 학교에 가요.",
                           "explanationEn": "Use the destination particle.",
                           "mistakes": [{
-                            "tag": "particle_location",
+                            "detailTag": "particle_location",
+                            "errorPattern": "substitution",
                             "originalPart": "학교를",
                             "correctedPart": "학교에",
                             "explanationEn": "Use 에 for a destination.",
@@ -93,6 +113,8 @@ class OpenAiCorrectionProviderTest {
         val result = provider.correct(input())
 
         assertEquals("저는 학교에 가요.", result.correctedText)
+        assertEquals(DetailTag.PARTICLE_LOCATION, result.mistakes.single().detailTag)
+        assertEquals(ErrorPattern.SUBSTITUTION, result.mistakes.single().errorPattern)
         assertEquals(GrammarTag.PARTICLE_LOCATION, result.mistakes.single().tag)
         assertEquals(MistakeSeverity.MINOR, result.mistakes.single().severity)
         assertEquals(emptyList(), retryWaits)
@@ -183,21 +205,10 @@ class OpenAiCorrectionProviderTest {
                 """{"status":"incomplete","output":[]}""",
                 "not JSON",
                 response("not JSON"),
-                response(
-                    """
-                    {
-                      "correctedText": "저는 학교에 가요.",
-                      "explanationEn": "Use the destination particle.",
-                      "mistakes": [{
-                        "tag": "invented_tag",
-                        "originalPart": "학교를",
-                        "correctedPart": "학교에",
-                        "explanationEn": "Use 에 for a destination.",
-                        "severity": "minor"
-                      }]
-                    }
-                    """.trimIndent(),
-                ),
+                response(classifiedOutput(detailTag = "invented_tag")),
+                // A v1 tag that is not a detail tag.
+                response(classifiedOutput(detailTag = "missing_word")),
+                response(classifiedOutput(errorPattern = "invented_pattern")),
             )
 
         responses.forEach { responseBody ->
@@ -214,6 +225,61 @@ class OpenAiCorrectionProviderTest {
             assertEquals("invalid_response", exception.code)
         }
         assertEquals(emptyList(), retryWaits)
+        server.verify()
+    }
+
+    @Test
+    fun `a classification outside the schema releases the usage reservation`() {
+        val outputs =
+            listOf(
+                classifiedOutput(detailTag = "invented_tag"),
+                classifiedOutput(errorPattern = "invented_pattern"),
+            )
+        outputs.forEach { output ->
+            server
+                .expect(requestTo(RESPONSES_URL))
+                .andRespond(withSuccess(response(output), MediaType.APPLICATION_JSON))
+        }
+
+        outputs.forEach { _ ->
+            val events = mutableListOf<String>()
+            val service =
+                CorrectionApplicationService(
+                    rateLimiter = FakeUsageRateLimiter(),
+                    usageQuota =
+                        object : UsageQuota {
+                            override fun reserve(
+                                userId: Long,
+                                feature: UsageFeature,
+                                units: Long,
+                            ) = UsageReservation(1, feature, units).also { events += "reserve" }
+
+                            override fun commit(reservation: UsageReservation) {
+                                events += "commit"
+                            }
+
+                            override fun release(reservation: UsageReservation) {
+                                events += "release"
+                            }
+                        },
+                    provider = provider,
+                    outputGuard = CorrectionOutputGuard(),
+                    persistence =
+                        object : CorrectionPersistence {
+                            override fun persist(input: CorrectionPersistenceInput): PersistedCorrection =
+                                error("An invalid correction must not be stored.")
+                        },
+                    clock = Clock.systemUTC(),
+                )
+
+            val exception =
+                assertFailsWith<CorrectionProviderException> {
+                    service.correct(1, CorrectionRequest("저는 학교를 가요.", CorrectionInputType.TEXT, UserLevel.BEGINNER))
+                }
+
+            assertEquals("invalid_response", exception.code)
+            assertEquals(listOf("reserve", "release"), events)
+        }
         server.verify()
     }
 
@@ -337,6 +403,24 @@ class OpenAiCorrectionProviderTest {
         }
         """.trimIndent()
 
+    private fun classifiedOutput(
+        detailTag: String = "particle_location",
+        errorPattern: String = "substitution",
+    ) = """
+        {
+          "correctedText": "저는 학교에 가요.",
+          "explanationEn": "Use the destination particle.",
+          "mistakes": [{
+            "detailTag": "$detailTag",
+            "errorPattern": "$errorPattern",
+            "originalPart": "학교를",
+            "correctedPart": "학교에",
+            "explanationEn": "Use 에 for a destination.",
+            "severity": "minor"
+          }]
+        }
+        """.trimIndent()
+
     private fun validOutput() =
         """
         {
@@ -367,28 +451,40 @@ class OpenAiCorrectionProviderTest {
                       "type": "object",
                       "additionalProperties": false,
                       "required": [
-                        "tag",
+                        "detailTag",
+                        "errorPattern",
                         "originalPart",
                         "correctedPart",
                         "explanationEn",
                         "severity"
                       ],
                       "properties": {
-                        "tag": {
+                        "detailTag": {
                           "type": "string",
                           "enum": [
                             "particle_subject",
                             "particle_topic",
                             "particle_object",
                             "particle_location",
-                            "verb_conjugation",
-                            "honorific",
+                            "particle_other",
+                            "ending_tense",
+                            "ending_connective",
+                            "ending_final",
+                            "ending_adnominal",
+                            "conjugation_form",
+                            "word_meaning",
+                            "word_collocation",
+                            "spelling",
                             "spacing",
-                            "word_choice",
-                            "sentence_order",
-                            "missing_word",
-                            "unnatural"
+                            "word_order",
+                            "honorific_subject",
+                            "speech_level",
+                            "naturalness"
                           ]
+                        },
+                        "errorPattern": {
+                          "type": "string",
+                          "enum": ["omission", "addition", "substitution", "misformation"]
                         },
                         "originalPart": {"type": "string"},
                         "correctedPart": {"type": "string"},

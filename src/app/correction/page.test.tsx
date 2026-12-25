@@ -84,6 +84,51 @@ describe("CorrectionPage request transitions", () => {
     expect(mocks.submitCorrection).toHaveBeenCalledTimes(2);
   });
 
+  it("labels mistakes by category and falls back to the tag of an older backend", async () => {
+    const mistake = {
+      originalPart: "먹아요",
+      correctedPart: "먹어요",
+      explanationEn: "Vowel harmony.",
+      severity: "minor",
+    };
+    mocks.submitCorrection.mockResolvedValueOnce({
+      correctionId: "91",
+      originalText,
+      correctedText: "저는 학교에서 공부했어요.",
+      explanationEn: "Several corrections.",
+      mistakes: [
+        { ...mistake, tag: "verb_conjugation", category: "verb_endings" },
+        { ...mistake, tag: "word_choice", category: "spelling_spacing" },
+        { ...mistake, tag: "spacing", category: "spelling_spacing" },
+        { ...mistake, tag: "honorific" },
+      ],
+      recommendedTags: [
+        "verb_conjugation",
+        "word_choice",
+        "spacing",
+        "honorific",
+      ],
+    });
+    render(<CorrectionPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Review correction/i }));
+
+    // Once per mistake, and once in the lesson summary.
+    expect(
+      await screen.findAllByText("Verb endings & conjugation"),
+    ).toHaveLength(2);
+    expect(screen.getAllByText("Spelling & spacing")).toHaveLength(3);
+    expect(screen.getAllByText("honorific")).toHaveLength(2);
+    expect(screen.queryByText("word_choice")).toBeNull();
+    expect(
+      screen
+        .getByRole("link", { name: /Practice related MCQ/ })
+        .getAttribute("href"),
+    ).toBe(
+      "/quizzes?tags=verb_conjugation%2Cword_choice%2Cspacing%2Chonorific",
+    );
+  });
+
   it("ignores a late OCR result after logout", async () => {
     const pendingOcr = deferred<{ extractedText: string }>();
     mocks.extractKoreanTextFromImage.mockReturnValue(pendingOcr.promise);

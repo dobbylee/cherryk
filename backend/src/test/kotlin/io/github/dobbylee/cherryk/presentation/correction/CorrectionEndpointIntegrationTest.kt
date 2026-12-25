@@ -10,7 +10,8 @@ import io.github.dobbylee.cherryk.application.correction.CorrectionProviderExcep
 import io.github.dobbylee.cherryk.application.correction.CorrectionProviderInput
 import io.github.dobbylee.cherryk.application.correction.CorrectionResult
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
-import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -72,6 +73,9 @@ class CorrectionEndpointIntegrationTest(
                     jsonPath("$.explanationEn")
                         .value("Use 에서 for the place where an action happens."),
                 ).andExpect(jsonPath("$.mistakes[0].tag").value("particle_location"))
+                .andExpect(jsonPath("$.mistakes[0].category").value("particles"))
+                .andExpect(jsonPath("$.mistakes[0].detailTag").doesNotExist())
+                .andExpect(jsonPath("$.mistakes[0].errorPattern").doesNotExist())
                 .andExpect(jsonPath("$.mistakes[0].severity").value("minor"))
                 .andExpect(jsonPath("$.recommendedTags[0]").value("particle_location"))
                 .andReturn()
@@ -346,7 +350,8 @@ private fun validResult() =
         mistakes =
             listOf(
                 CorrectionMistake(
-                    tag = GrammarTag.PARTICLE_LOCATION,
+                    detailTag = DetailTag.PARTICLE_LOCATION,
+                    errorPattern = ErrorPattern.SUBSTITUTION,
                     originalPart = "학교에",
                     correctedPart = "학교에서",
                     explanationEn = "The action 공부했어요 happens at school.",

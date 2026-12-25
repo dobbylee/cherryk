@@ -1,5 +1,7 @@
 package io.github.dobbylee.cherryk.application.correction
 
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import org.springframework.stereotype.Component
 
 @Component
@@ -26,18 +28,19 @@ class CorrectionOutputGuard {
 
         return output.copy(
             mistakes =
-                output.mistakes.filter { mistake ->
-                    val describesChange = mistake.originalPart != mistake.correctedPart
-                    val hasExplanation = mistake.explanationEn.isNotBlank()
-                    val matchesOriginal =
-                        mistake.originalPart.isEmpty() ||
-                            originalText.contains(mistake.originalPart)
-                    val matchesCorrection =
-                        mistake.correctedPart.isEmpty() ||
-                            output.correctedText.contains(mistake.correctedPart)
+                output.mistakes
+                    .filter { mistake ->
+                        val describesChange = mistake.originalPart != mistake.correctedPart
+                        val hasExplanation = mistake.explanationEn.isNotBlank()
+                        val matchesOriginal =
+                            mistake.originalPart.isEmpty() ||
+                                originalText.contains(mistake.originalPart)
+                        val matchesCorrection =
+                            mistake.correctedPart.isEmpty() ||
+                                output.correctedText.contains(mistake.correctedPart)
 
-                    describesChange && hasExplanation && matchesOriginal && matchesCorrection
-                },
+                        describesChange && hasExplanation && matchesOriginal && matchesCorrection
+                    }.map(CorrectionMistake::withConsistentClassification),
         )
     }
 }
@@ -47,7 +50,42 @@ class CorrectionOutputException :
     val code = "invalid_ai_output"
 }
 
-private fun String.normalizeWhitespace(): String = trim().replace(Regex("\\s+"), " ")
+/**
+ * Replaces a classification that the two parts disprove. A wrong classification never fails
+ * the correction.
+ */
+private fun CorrectionMistake.withConsistentClassification(): CorrectionMistake {
+    val originalWords = originalPart.words()
+    val correctedWords = correctedPart.words()
+    val normalizedTag =
+        when {
+            originalPart.withoutWhitespace() == correctedPart.withoutWhitespace() -> DetailTag.SPACING
+            originalWords != correctedWords && originalWords.sorted() == correctedWords.sorted() ->
+                DetailTag.WORD_ORDER
+            detailTag == DetailTag.SPACING -> DetailTag.SPELLING
+            else -> detailTag
+        }
+    val normalizedPattern =
+        when {
+            normalizedTag in TAGS_WITHOUT_PATTERN -> null
+            originalPart.isBlank() -> ErrorPattern.OMISSION
+            correctedPart.isBlank() -> ErrorPattern.ADDITION
+            else -> errorPattern
+        }
+    return copy(detailTag = normalizedTag, errorPattern = normalizedPattern)
+}
+
+private val TAGS_WITHOUT_PATTERN = setOf(DetailTag.SPACING, DetailTag.WORD_ORDER, DetailTag.NATURALNESS)
+
+private fun String.withoutWhitespace(): String = filterNot(Char::isWhitespace)
+
+/** Punctuation at the edges is dropped, because a moved word often leaves it behind. */
+private fun String.words(): List<String> =
+    split(WHITESPACE)
+        .map { word -> word.trim { !it.isLetterOrDigit() } }
+        .filter(String::isNotEmpty)
+
+private fun String.normalizeWhitespace(): String = trim().replace(WHITESPACE, " ")
 
 private fun String.containsHangul(): Boolean = any(Char::isHangul)
 
@@ -99,5 +137,6 @@ private data class LanguageStats(
     val latinWords: List<String>,
 )
 
+private val WHITESPACE = Regex("\\s+")
 private val LATIN_WORD = Regex("[A-Za-z]+")
 private val HANGUL_RUN = Regex("[\\u3131-\\u318E\\uAC00-\\uD7A3]+")

@@ -79,6 +79,8 @@ class CorrectionEntity(
         explanationEn: String?,
         severity: MistakeSeverity,
         createdAt: Instant = Instant.now(),
+        detailTag: DetailTag? = null,
+        errorPattern: ErrorPattern? = null,
     ) {
         mistakeEntities +=
             CorrectionMistakeEntity(
@@ -89,6 +91,8 @@ class CorrectionEntity(
                 explanationEn = explanationEn,
                 severity = severity,
                 createdAt = createdAt,
+                detailTag = detailTag,
+                errorPattern = errorPattern,
             )
     }
 }
@@ -103,6 +107,8 @@ class CorrectionMistakeEntity(
     explanationEn: String? = null,
     severity: MistakeSeverity = MistakeSeverity.MINOR,
     createdAt: Instant = Instant.now(),
+    detailTag: DetailTag? = null,
+    errorPattern: ErrorPattern? = null,
 ) {
     @field:Id
     @field:GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -123,17 +129,17 @@ class CorrectionMistakeEntity(
     /** NULL until the row has been classified; read it through categoryOf(). */
     @field:Convert(converter = LearningCategoryConverter::class)
     @field:Column(name = "category_code", columnDefinition = "text")
-    var categoryCode: LearningCategory? = null
+    var categoryCode: LearningCategory? = detailTag?.category
         protected set
 
     @field:Convert(converter = DetailTagConverter::class)
     @field:Column(name = "detail_tag", columnDefinition = "text")
-    var detailTag: DetailTag? = null
+    var detailTag: DetailTag? = detailTag
         protected set
 
     @field:Convert(converter = ErrorPatternConverter::class)
     @field:Column(name = "error_pattern", columnDefinition = "text")
-    var errorPattern: ErrorPattern? = null
+    var errorPattern: ErrorPattern? = errorPattern
         protected set
 
     @field:Column(name = "original_part", columnDefinition = "text")

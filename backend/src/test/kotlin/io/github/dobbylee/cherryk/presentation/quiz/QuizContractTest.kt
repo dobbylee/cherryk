@@ -50,6 +50,7 @@ class QuizContractTest {
                                 id = "3001",
                                 quizType = "grammar",
                                 tag = "particle_location",
+                                category = "particles",
                                 difficulty = "beginner",
                                 questionEn = "Choose the particle for where an action happens.",
                                 sentenceKo = "저는 도서관( ) 공부해요.",

@@ -3,6 +3,7 @@ import type { Ref } from "react";
 import { ArrowRightIcon, CopyIcon, QuizIcon } from "@/app/_components/icons";
 import { buildCorrectionHighlightSegments } from "@/lib/correctionHighlights";
 import type { CorrectionResponse } from "@/lib/contracts/correction";
+import { LearningCategoryLabels } from "@/lib/learningCategoryLabels";
 
 export function CorrectionResultPanel({
   correction,
@@ -15,6 +16,8 @@ export function CorrectionResultPanel({
   onCopy: () => void;
   resultRef: Ref<HTMLElement>;
 }) {
+  const lessonLabels = [...new Set(correction.mistakes.map(mistakeLabel))];
+
   return (
     <section className="grid scroll-mt-4 gap-4" ref={resultRef}>
       <article className="surface-card-elevated p-5 sm:p-7">
@@ -62,7 +65,7 @@ export function CorrectionResultPanel({
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-strong)]">
-                  {mistake.tag}
+                  {mistakeLabel(mistake)}
                 </span>
                 <span className="text-xs font-semibold text-[var(--muted)]">
                   {mistake.severity}
@@ -83,12 +86,12 @@ export function CorrectionResultPanel({
             <p className="text-sm font-bold">Practice this lesson</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {correction.recommendedTags.map((tag) => (
+            {lessonLabels.map((label) => (
               <span
                 className="mt-3 rounded-full border border-[var(--line)] bg-white px-3 py-1 text-xs font-semibold text-[var(--secondary)]"
-                key={tag}
+                key={label}
               >
-                {tag}
+                {label}
               </span>
             ))}
           </div>
@@ -108,6 +111,13 @@ export function CorrectionResultPanel({
       </article>
     </section>
   );
+}
+
+function mistakeLabel({
+  category,
+  tag,
+}: CorrectionResponse["mistakes"][number]) {
+  return category ? LearningCategoryLabels[category] : tag;
 }
 
 function ResultBlock({

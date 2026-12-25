@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { EntityIdSchema, UserLevelSchema } from "./common";
 import { GrammarTagSchema } from "./grammar-tags";
+import { LearningCategorySchema } from "./learning-categories";
 
 export const CorrectionInputSchema = z.object({
   text: z.string().trim().min(1).max(4000),
@@ -11,6 +12,8 @@ export const CorrectionInputSchema = z.object({
 
 export const CorrectionMistakeSchema = z.object({
   tag: GrammarTagSchema,
+  // Absent from a backend older than this field.
+  category: LearningCategorySchema.optional(),
   originalPart: z.string(),
   correctedPart: z.string(),
   explanationEn: z.string(),

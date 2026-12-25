@@ -140,7 +140,7 @@ class JpaMappingIntegrationTest(
     }
 
     @Test
-    fun `correction mistakes are stored unclassified and read a stored classification`() {
+    fun `correction mistakes without a detail tag stay unclassified and read a stored classification`() {
         val user = userRepository.save(UserEntity(displayName = "Classification reader"))
         val correction =
             CorrectionEntity(

@@ -19,7 +19,7 @@ import {
 
 describe("Spring migration API fixtures", () => {
   it("remain valid examples of every public v1 contract", () => {
-    expect(fixtures.version).toBe(3);
+    expect(fixtures.version).toBe(4);
     expect(
       LearningRhythmResponseSchema.parse(fixtures.learningRhythmResponse),
     ).toEqual(fixtures.learningRhythmResponse);

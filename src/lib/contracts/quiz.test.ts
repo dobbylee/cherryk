@@ -117,6 +117,21 @@ describe("QuizRecommendationResponseSchema", () => {
     ).toBe(false);
   });
 
+  it("accepts quizzes with a category and from a backend without one", () => {
+    const response = fixtures.quizRecommendationResponse;
+    const { category, ...olderQuiz } = response.quizzes[0];
+    const older = { ...response, quizzes: [olderQuiz] };
+
+    expect(category).toBe("particles");
+    expect(QuizRecommendationResponseSchema.parse(older)).toEqual(older);
+    expect(
+      QuizRecommendationResponseSchema.safeParse({
+        ...response,
+        quizzes: [{ ...olderQuiz, category: null }],
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects impossible progress counts", () => {
     expect(
       QuizRecommendationResponseSchema.safeParse({

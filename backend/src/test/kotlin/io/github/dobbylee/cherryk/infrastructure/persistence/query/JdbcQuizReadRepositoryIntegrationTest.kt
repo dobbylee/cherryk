@@ -3,6 +3,8 @@ package io.github.dobbylee.cherryk.infrastructure.persistence.query
 import io.github.dobbylee.cherryk.PostgreSqlIntegrationTest
 import io.github.dobbylee.cherryk.application.quiz.QuizReadRepository
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
+import io.github.dobbylee.cherryk.domain.grammar.categoryOf
 import io.github.dobbylee.cherryk.domain.quiz.QuizStatus
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
@@ -95,6 +97,38 @@ class JdbcQuizReadRepositoryIntegrationTest(
             ),
             readRepository.findAttemptSummaries(user.id),
         )
+    }
+
+    @Test
+    fun `reads the stored category and derives a missing one`() {
+        val unclassified =
+            GrammarTag.entries.associateWith { tag ->
+                quizRepository.save(createQuiz(status = QuizStatus.APPROVED, choiceCount = 4, tag = tag))
+            }
+        val missingParticle =
+            quizRepository.save(
+                createQuiz(status = QuizStatus.APPROVED, choiceCount = 4, tag = GrammarTag.MISSING_WORD),
+            )
+        entityManager.flush()
+        entityManager
+            .createNativeQuery(
+                """
+                UPDATE quiz_questions
+                SET category_code = 'particles', detail_tag = 'particle_topic', error_pattern = 'omission'
+                WHERE id = :id
+                """.trimIndent(),
+            ).setParameter("id", missingParticle.id)
+            .executeUpdate()
+
+        val categories =
+            readRepository
+                .findApprovedQuizzesByTags(QuizType.GRAMMAR, emptySet())
+                .associate { it.id to it.category }
+
+        unclassified.forEach { (tag, quiz) ->
+            assertEquals(categoryOf(detailTag = null, tag = tag), categories[quiz.id])
+        }
+        assertEquals(LearningCategory.PARTICLES, categories[missingParticle.id])
     }
 
     private fun createQuiz(

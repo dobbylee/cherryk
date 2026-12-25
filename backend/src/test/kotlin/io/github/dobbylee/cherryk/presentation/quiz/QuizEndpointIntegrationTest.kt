@@ -80,6 +80,43 @@ class QuizEndpointIntegrationTest(
         assertFalse(payload.contains("isCorrect"))
         assertFalse(payload.contains("answerExplanationEn"))
         assertFalse(payload.contains("\"status\""))
+        assertFalse(payload.contains("detailTag"))
+        assertFalse(payload.contains("errorPattern"))
+    }
+
+    @Test
+    fun `recommendation returns a category for quizzes without a stored classification`() {
+        val user = createUser()
+        val expected =
+            mapOf(
+                GrammarTag.HONORIFIC to "politeness_style",
+                GrammarTag.MISSING_WORD to "word_choice",
+                GrammarTag.VERB_CONJUGATION to "verb_endings",
+            )
+        expected.keys.forEach { createQuiz(it, approved = true) }
+        jdbcClient
+            .sql(
+                """
+                UPDATE quiz_questions
+                SET category_code = NULL, detail_tag = NULL, error_pattern = NULL
+                WHERE answer_explanation_en LIKE 'Quiz endpoint test:%'
+                """.trimIndent(),
+            ).update()
+
+        val response =
+            mockMvc
+                .perform(
+                    get("$RECOMMEND_PATH?tags=honorific,missing_word,verb_conjugation")
+                        .with(oidcUser(user.subject)),
+                ).andExpect(status().isOk)
+                .andReturn()
+                .response
+        val quizzes = objectMapper.readTree(response.contentAsString).get("quizzes").values()
+
+        assertEquals(
+            expected.mapKeys { it.key.databaseValue },
+            quizzes.associate { it.get("tag").stringValue() to it.get("category").stringValue() },
+        )
     }
 
     @Test

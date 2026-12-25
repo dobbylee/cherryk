@@ -5,6 +5,8 @@ import io.github.dobbylee.cherryk.application.quiz.QuizReadRepository
 import io.github.dobbylee.cherryk.application.quiz.RecommendedQuiz
 import io.github.dobbylee.cherryk.application.quiz.RecommendedQuizChoice
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
+import io.github.dobbylee.cherryk.domain.grammar.categoryOf
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
@@ -39,6 +41,7 @@ class JdbcQuizReadRepository(
                     q.id AS quiz_id,
                     q.quiz_type,
                     q.tag,
+                    q.category_code,
                     q.difficulty,
                     q.question_en,
                     q.sentence_ko,
@@ -53,10 +56,14 @@ class JdbcQuizReadRepository(
                 """.trimIndent(),
                 parameters.addValue("quizType", quizType.databaseValue),
             ) { resultSet, _ ->
+                val tag = GrammarTag.fromDatabase(resultSet.getString("tag"))
                 ApprovedQuizRow(
                     quizId = resultSet.getLong("quiz_id"),
                     quizType = QuizType.fromDatabase(resultSet.getString("quiz_type")),
-                    tag = GrammarTag.fromDatabase(resultSet.getString("tag")),
+                    tag = tag,
+                    category =
+                        resultSet.getString("category_code")?.let(LearningCategory::fromDatabase)
+                            ?: categoryOf(detailTag = null, tag = tag),
                     difficulty = UserLevel.fromDatabase(resultSet.getString("difficulty")),
                     questionEn = resultSet.getString("question_en"),
                     sentenceKo = resultSet.getString("sentence_ko"),
@@ -80,6 +87,7 @@ class JdbcQuizReadRepository(
                     id = first.quizId,
                     quizType = first.quizType,
                     tag = first.tag,
+                    category = first.category,
                     difficulty = first.difficulty,
                     questionEn = first.questionEn,
                     sentenceKo = first.sentenceKo,
@@ -121,6 +129,7 @@ private data class ApprovedQuizRow(
     val quizId: Long,
     val quizType: QuizType,
     val tag: GrammarTag,
+    val category: LearningCategory,
     val difficulty: UserLevel,
     val questionEn: String,
     val sentenceKo: String?,

@@ -39,4 +39,21 @@ describe("CorrectionResponseSchema", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("accepts a known category and a response without one", () => {
+    const withCategory = (category: unknown) => ({
+      ...correctionResponse,
+      mistakes: [{ ...correctionResponse.mistakes[0], category }],
+    });
+    const known = withCategory("particles");
+
+    expect(CorrectionResponseSchema.parse(known)).toEqual(known);
+    expect(
+      CorrectionResponseSchema.safeParse(withCategory("particle_location"))
+        .success,
+    ).toBe(false);
+    expect(CorrectionResponseSchema.safeParse(withCategory(null)).success).toBe(
+      false,
+    );
+  });
 });

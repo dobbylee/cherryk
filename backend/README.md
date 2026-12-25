@@ -52,11 +52,12 @@ category, and an uncertain detail tag or pattern stays `NULL`. The existing `tag
 fingerprints, learning targets, approved content, and `updated_at` do not change.
 A stored tag outside the 11 known ones aborts and rolls back the whole migration.
 
-New corrections and drafts leave the three columns `NULL`, as does the previous
-image. That state is safe: no API reads the columns, and `categoryOf()` derives the
-category from `tag`. The columns are not filled with the category alone because
-`category_code IS NULL` is how the reconcile script finds rows that still need the
-full mapping.
+New corrections store the category, the detail tag, and, where one applies, the error
+pattern. New drafts leave the three columns `NULL`, as does the previous image for
+every row. That state is safe: an API that returns a category derives a missing one
+from `tag` with `categoryOf()`. The columns are not filled with the category alone
+because `category_code IS NULL` is how the reconcile script finds rows that still need
+the full mapping.
 
 V13 rewrites existing rows, so deploy it under `write-frozen` on both boundaries
 (see "Maintenance write block"). `ALTER TABLE` holds locks on both tables until the

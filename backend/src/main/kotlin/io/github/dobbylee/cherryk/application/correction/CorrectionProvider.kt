@@ -1,7 +1,11 @@
 package io.github.dobbylee.cherryk.application.correction
 
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
+import io.github.dobbylee.cherryk.domain.grammar.legacyTag
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 
 data class CorrectionProviderInput(
@@ -10,12 +14,20 @@ data class CorrectionProviderInput(
 )
 
 data class CorrectionMistake(
-    val tag: GrammarTag,
+    val detailTag: DetailTag,
+    /** NULL when the four patterns do not apply, such as for spacing. */
+    val errorPattern: ErrorPattern?,
     val originalPart: String,
     val correctedPart: String,
     val explanationEn: String,
     val severity: MistakeSeverity,
-)
+) {
+    val category: LearningCategory
+        get() = detailTag.category
+
+    val tag: GrammarTag
+        get() = legacyTag(detailTag, errorPattern)
+}
 
 data class CorrectionResult(
     val correctedText: String,

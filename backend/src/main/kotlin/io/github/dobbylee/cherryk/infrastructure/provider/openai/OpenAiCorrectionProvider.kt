@@ -6,7 +6,8 @@ import io.github.dobbylee.cherryk.application.correction.CorrectionProviderExcep
 import io.github.dobbylee.cherryk.application.correction.CorrectionProviderInput
 import io.github.dobbylee.cherryk.application.correction.CorrectionResult
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
-import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.ObjectMapper
@@ -90,7 +91,8 @@ class OpenAiCorrectionProvider internal constructor(
                 mistakes =
                     output.mistakes.map { mistake ->
                         CorrectionMistake(
-                            tag = GrammarTag.fromDatabase(mistake.tag),
+                            detailTag = DetailTag.fromDatabase(mistake.detailTag),
+                            errorPattern = ErrorPattern.fromDatabase(mistake.errorPattern),
                             originalPart = mistake.originalPart,
                             correctedPart = mistake.correctedPart,
                             explanationEn = mistake.explanationEn,
@@ -130,7 +132,8 @@ private data class OpenAiCorrectionOutput(
 )
 
 private data class OpenAiCorrectionMistake(
-    val tag: String,
+    val detailTag: String,
+    val errorPattern: String,
     val originalPart: String,
     val correctedPart: String,
     val explanationEn: String,
@@ -144,7 +147,8 @@ private object OpenAiCorrectionSchema {
             "additionalProperties" to false,
             "required" to
                 listOf(
-                    "tag",
+                    "detailTag",
+                    "errorPattern",
                     "originalPart",
                     "correctedPart",
                     "explanationEn",
@@ -152,10 +156,15 @@ private object OpenAiCorrectionSchema {
                 ),
             "properties" to
                 mapOf(
-                    "tag" to
+                    "detailTag" to
                         mapOf(
                             "type" to "string",
-                            "enum" to GrammarTag.entries.map(GrammarTag::databaseValue),
+                            "enum" to DetailTag.entries.map(DetailTag::databaseValue),
+                        ),
+                    "errorPattern" to
+                        mapOf(
+                            "type" to "string",
+                            "enum" to ErrorPattern.entries.map(ErrorPattern::databaseValue),
                         ),
                     "originalPart" to mapOf("type" to "string"),
                     "correctedPart" to mapOf("type" to "string"),
@@ -239,6 +248,29 @@ private fun OpenAiResponseFailure.toCorrectionProviderException(): CorrectionPro
             )
     }
 
+private val DetailTag.definition: String
+    get() =
+        when (this) {
+            DetailTag.PARTICLE_SUBJECT -> "subject particles 이/가, 께서"
+            DetailTag.PARTICLE_TOPIC -> "topic particles 은/는"
+            DetailTag.PARTICLE_OBJECT -> "object particles 을/를"
+            DetailTag.PARTICLE_LOCATION -> "place, direction, time, and recipient particles 에, 에서, (으)로, 에게, 한테, 께"
+            DetailTag.PARTICLE_OTHER -> "any other particle, such as 도, 만, 의, 와/과, 하고, 부터, 까지"
+            DetailTag.ENDING_TENSE -> "tense and future forms 았/었, 겠, (으)ㄹ 것이다"
+            DetailTag.ENDING_CONNECTIVE -> "clause connectors -고, -아서, -(으)니까, and links to auxiliary verbs"
+            DetailTag.ENDING_FINAL -> "the form of the sentence-final ending or the sentence type"
+            DetailTag.ENDING_ADNOMINAL -> "endings before a noun: -는, -(으)ㄴ, -(으)ㄹ"
+            DetailTag.CONJUGATION_FORM -> "how a stem joins an ending, irregular verbs, and passive or causative forms"
+            DetailTag.WORD_MEANING -> "a word with the wrong meaning, or a missing content word"
+            DetailTag.WORD_COLLOCATION -> "words that are not used together"
+            DetailTag.SPELLING -> "misspelled words"
+            DetailTag.SPACING -> "spaces between words"
+            DetailTag.WORD_ORDER -> "word order, including the position of 안/못"
+            DetailTag.HONORIFIC_SUBJECT -> "subject honorific -(으)시- and honorific words"
+            DetailTag.SPEECH_LEVEL -> "mixed speech levels: 해요체, 합쇼체, 해체"
+            DetailTag.NATURALNESS -> "grammatical but unnatural expressions"
+        }
+
 private val CORRECTION_INSTRUCTIONS =
     listOf(
         "You correct Korean learner writing.",
@@ -247,5 +279,14 @@ private val CORRECTION_INSTRUCTIONS =
         "Preserve line breaks and paragraph breaks. Do not treat layout-only line-break changes as mistakes.",
         "correctedText must be Korean and must never be an English translation.",
         "Each mistake must describe a real change: originalPart and correctedPart must differ and must match the relevant source and corrected text exactly.",
-        "Return English explanations and tags only from the allowed enum.",
+        "Return English explanations.",
+        "For each mistake, detailTag names what is wrong and errorPattern names how it is wrong in the learner's text.",
+        "errorPattern: omission = a required form is missing; addition = an unnecessary form is present;",
+        "substitution = a different valid form was used; misformation = the right item was intended but its form is wrong.",
+        "Classify a missing or extra particle under that particle's tag, never under word_meaning.",
+        "Use spacing only when the two parts are identical after removing whitespace. Use spelling for misspelled words.",
+        "Use conjugation_form when stem and ending are joined incorrectly; use ending_* when the wrong ending was chosen.",
+        "Use naturalness only when the original is grammatical. Prefer the most specific tag. One mistake has exactly one detailTag.",
+        "detailTag values:",
+        DetailTag.entries.joinToString("\n") { "- ${it.databaseValue}: ${it.definition}" },
     ).joinToString("\n")

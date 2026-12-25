@@ -8,6 +8,8 @@ import io.github.dobbylee.cherryk.application.usage.UsageRateLimiter
 import io.github.dobbylee.cherryk.application.usage.UsageReservation
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import org.junit.jupiter.api.Test
@@ -34,7 +36,8 @@ class CorrectionApplicationServiceTest {
                         mistakes =
                             listOf(
                                 CorrectionMistake(
-                                    tag = GrammarTag.PARTICLE_LOCATION,
+                                    detailTag = DetailTag.PARTICLE_LOCATION,
+                                    errorPattern = ErrorPattern.SUBSTITUTION,
                                     originalPart = "학교를",
                                     correctedPart = "학교에",
                                     explanationEn = "Use 에 for a destination.",
@@ -81,7 +84,8 @@ class CorrectionApplicationServiceTest {
                         mistakes =
                             listOf(
                                 CorrectionMistake(
-                                    tag = GrammarTag.SPACING,
+                                    detailTag = DetailTag.SPACING,
+                                    errorPattern = null,
                                     originalPart = "문장",
                                     correctedPart = "문장",
                                     explanationEn = "No real change.",

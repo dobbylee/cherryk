@@ -133,6 +133,7 @@ data class CorrectionResponse(
 
 data class CorrectionMistakeResponse(
     val tag: String,
+    val category: String,
     val originalPart: String,
     val correctedPart: String,
     val explanationEn: String,
@@ -142,6 +143,7 @@ data class CorrectionMistakeResponse(
         fun from(mistake: CorrectionMistake) =
             CorrectionMistakeResponse(
                 tag = mistake.tag.databaseValue,
+                category = mistake.category.databaseValue,
                 originalPart = mistake.originalPart,
                 correctedPart = mistake.correctedPart,
                 explanationEn = mistake.explanationEn,

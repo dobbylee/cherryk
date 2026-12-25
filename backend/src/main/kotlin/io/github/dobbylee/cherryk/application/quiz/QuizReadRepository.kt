@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.application.quiz
 
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import java.time.Instant
@@ -19,6 +20,7 @@ data class RecommendedQuiz(
     val id: Long,
     val quizType: QuizType = QuizType.GRAMMAR,
     val tag: GrammarTag,
+    val category: LearningCategory,
     val difficulty: UserLevel,
     val questionEn: String,
     val sentenceKo: String?,

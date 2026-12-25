@@ -3,6 +3,8 @@ package io.github.dobbylee.cherryk.application.correction
 import io.github.dobbylee.cherryk.PostgreSqlIntegrationTest
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
+import io.github.dobbylee.cherryk.domain.grammar.DetailTag
+import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.infrastructure.persistence.jpa.UserEntity
 import io.github.dobbylee.cherryk.infrastructure.persistence.jpa.UserJpaRepository
@@ -45,17 +47,18 @@ class CorrectionPersistenceIntegrationTest(
                         mistakes =
                             listOf(
                                 mistake(
-                                    tag = GrammarTag.PARTICLE_LOCATION,
+                                    detailTag = DetailTag.PARTICLE_LOCATION,
                                     originalPart = "입니다",
                                     correctedPart = "이에요",
                                 ),
                                 mistake(
-                                    tag = GrammarTag.PARTICLE_LOCATION,
+                                    detailTag = DetailTag.PARTICLE_LOCATION,
                                     originalPart = "",
                                     correctedPart = ".",
                                 ),
                                 mistake(
-                                    tag = GrammarTag.SPACING,
+                                    detailTag = DetailTag.SPACING,
+                                    errorPattern = null,
                                     originalPart = "OCR문장",
                                     correctedPart = "OCR 문장",
                                 ),
@@ -159,7 +162,8 @@ class CorrectionPersistenceIntegrationTest(
                             mistakes =
                                 listOf(
                                     mistake(
-                                        tag = GrammarTag.SPACING,
+                                        detailTag = DetailTag.SPACING,
+                                        errorPattern = null,
                                         originalPart = "원문",
                                         correctedPart = "고친 문장",
                                     ),
@@ -195,7 +199,7 @@ class CorrectionPersistenceIntegrationTest(
                 userId = userId,
                 originalText = "newer-${UUID.randomUUID()}",
                 now = newerSeenAt,
-                tag = GrammarTag.WORD_CHOICE,
+                detailTag = DetailTag.WORD_MEANING,
             ),
         )
         persistence.persist(
@@ -203,7 +207,7 @@ class CorrectionPersistenceIntegrationTest(
                 userId = userId,
                 originalText = "older-${UUID.randomUUID()}",
                 now = olderSeenAt,
-                tag = GrammarTag.WORD_CHOICE,
+                detailTag = DetailTag.WORD_MEANING,
             ),
         )
 
@@ -211,6 +215,60 @@ class CorrectionPersistenceIntegrationTest(
             StoredTagStat(count = 2, lastSeenAt = newerSeenAt),
             findTagStat(userId, GrammarTag.WORD_CHOICE),
         )
+    }
+
+    @Test
+    fun `stores the classification next to the derived v1 tag`() {
+        val stored =
+            listOf(
+                DetailTag.PARTICLE_OTHER to ErrorPattern.OMISSION,
+                DetailTag.CONJUGATION_FORM to ErrorPattern.MISFORMATION,
+                DetailTag.WORD_COLLOCATION to ErrorPattern.OMISSION,
+                DetailTag.SPELLING to ErrorPattern.MISFORMATION,
+                DetailTag.WORD_ORDER to null,
+            )
+        val userId = createUser()
+
+        val persisted =
+            persistence.persist(
+                CorrectionPersistenceInput(
+                    userId = userId,
+                    inputType = CorrectionInputType.TEXT,
+                    originalText = "원문",
+                    output =
+                        CorrectionResult(
+                            correctedText = "고친 문장",
+                            explanationEn = "A correction.",
+                            mistakes =
+                                stored.map { (detailTag, errorPattern) ->
+                                    mistake(detailTag, "원문", "고친 문장", errorPattern)
+                                },
+                        ),
+                    now = Instant.parse("2026-07-25T02:00:00Z"),
+                ),
+            )
+
+        assertEquals(
+            listOf(
+                "particle_topic|particles|particle_other|omission",
+                "verb_conjugation|verb_endings|conjugation_form|misformation",
+                "missing_word|word_choice|word_collocation|omission",
+                "word_choice|spelling_spacing|spelling|misformation",
+                "sentence_order|sentence_structure|word_order|null",
+            ),
+            jdbcClient
+                .sql(
+                    """
+                    SELECT concat_ws('|', tag, category_code, detail_tag, coalesce(error_pattern, 'null'))
+                    FROM correction_mistakes
+                    WHERE correction_id = :correctionId
+                    ORDER BY id
+                    """.trimIndent(),
+                ).param("correctionId", persisted.correctionId)
+                .query(String::class.java)
+                .list(),
+        )
+        assertEquals(1, findTagStat(userId, GrammarTag.MISSING_WORD).count)
     }
 
     private fun createUser(): Long =
@@ -265,7 +323,7 @@ class CorrectionPersistenceIntegrationTest(
         userId: Long,
         originalText: String,
         now: Instant,
-        tag: GrammarTag,
+        detailTag: DetailTag,
     ) = CorrectionPersistenceInput(
         userId = userId,
         inputType = CorrectionInputType.TEXT,
@@ -277,7 +335,7 @@ class CorrectionPersistenceIntegrationTest(
                 mistakes =
                     listOf(
                         mistake(
-                            tag = tag,
+                            detailTag = detailTag,
                             originalPart = "원문",
                             correctedPart = "고친 문장",
                         ),
@@ -311,11 +369,13 @@ private data class StoredTagStat(
 )
 
 private fun mistake(
-    tag: GrammarTag,
+    detailTag: DetailTag,
     originalPart: String,
     correctedPart: String,
+    errorPattern: ErrorPattern? = ErrorPattern.SUBSTITUTION,
 ) = CorrectionMistake(
-    tag = tag,
+    detailTag = detailTag,
+    errorPattern = errorPattern,
     originalPart = originalPart,
     correctedPart = correctedPart,
     explanationEn = "A focused explanation.",

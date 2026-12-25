@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "apiError": {
     "error": {
       "code": "validation_failed",
@@ -27,6 +27,7 @@
     "mistakes": [
       {
         "tag": "particle_location",
+        "category": "particles",
         "originalPart": "학교에",
         "correctedPart": "학교에서",
         "explanationEn": "The action 공부했어요 happens at school.",
@@ -49,6 +50,7 @@
         "id": "3001",
         "quizType": "grammar",
         "tag": "particle_location",
+        "category": "particles",
         "difficulty": "beginner",
         "questionEn": "Choose the particle for where an action happens.",
         "sentenceKo": "저는 도서관( ) 공부해요.",

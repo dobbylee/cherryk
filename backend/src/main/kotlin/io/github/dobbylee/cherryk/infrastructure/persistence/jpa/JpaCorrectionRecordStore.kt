@@ -26,6 +26,8 @@ class JpaCorrectionRecordStore(
                         explanationEn = mistake.explanationEn,
                         severity = mistake.severity,
                         createdAt = input.now,
+                        detailTag = mistake.detailTag,
+                        errorPattern = mistake.errorPattern,
                     )
                 }
             }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { EntityIdSchema, UserLevelSchema } from "./common";
 import { GrammarTagSchema, GrammarTags } from "./grammar-tags";
+import { LearningCategorySchema } from "./learning-categories";
 
 export const QuizStatusSchema = z.enum(["draft", "approved"]);
 export const QuizTypeSchema = z.enum(["grammar", "vocabulary"]);
@@ -62,6 +63,8 @@ export const RecommendedQuizSchema = z.object({
   id: EntityIdSchema,
   quizType: QuizTypeSchema,
   tag: GrammarTagSchema,
+  // Absent from a backend older than this field.
+  category: LearningCategorySchema.optional(),
   difficulty: UserLevelSchema,
   questionEn: z.string().trim().min(1),
   sentenceKo: z.string().trim().min(1).nullable(),
