@@ -4,8 +4,8 @@ import io.github.dobbylee.cherryk.learning.application.LearningRhythmService
 import io.github.dobbylee.cherryk.presentation.auth.CurrentUserResolver
 import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.AuthenticatedPrincipal
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -17,7 +17,7 @@ class LearningRhythmController(
 ) {
     @GetMapping("/api/v1/learning/rhythm")
     fun read(
-        @AuthenticationPrincipal principal: OidcUser?,
+        @AuthenticationPrincipal principal: AuthenticatedPrincipal?,
         @RequestParam(required = false) timeZone: String?,
     ): ResponseEntity<LearningRhythmResponse> {
         val user = currentUserResolver.resolve(principal) ?: throw LearningAuthenticationRequired()

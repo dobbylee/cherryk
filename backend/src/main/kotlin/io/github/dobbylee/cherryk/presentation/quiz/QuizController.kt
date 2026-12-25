@@ -15,8 +15,8 @@ import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.presentation.auth.CurrentUserResolver
 import org.springframework.http.MediaType
+import org.springframework.security.core.AuthenticatedPrincipal
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -37,7 +37,7 @@ class QuizController(
         produces = [MediaType.APPLICATION_JSON_VALUE],
     )
     fun recommend(
-        @AuthenticationPrincipal principal: OidcUser?,
+        @AuthenticationPrincipal principal: AuthenticatedPrincipal?,
         @RequestParam(required = false) tags: String?,
         @RequestParam(required = false) type: String?,
     ): QuizRecommendationResponse {
@@ -66,7 +66,7 @@ class QuizController(
         produces = [MediaType.APPLICATION_JSON_VALUE],
     )
     fun submitAttempt(
-        @AuthenticationPrincipal principal: OidcUser?,
+        @AuthenticationPrincipal principal: AuthenticatedPrincipal?,
         @RequestBody payload: JsonNode,
     ): QuizAttemptResponse {
         val userId = authenticatedUserId(principal)
@@ -91,7 +91,7 @@ class QuizController(
         }
     }
 
-    private fun authenticatedUserId(principal: OidcUser?): Long {
+    private fun authenticatedUserId(principal: AuthenticatedPrincipal?): Long {
         val user =
             principal
                 ?.let {

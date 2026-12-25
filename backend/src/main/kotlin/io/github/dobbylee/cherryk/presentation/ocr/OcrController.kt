@@ -10,8 +10,8 @@ import io.github.dobbylee.cherryk.application.usage.UsageRateLimitedException
 import io.github.dobbylee.cherryk.presentation.auth.CurrentUserResolver
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.MediaType
+import org.springframework.security.core.AuthenticatedPrincipal
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestPart
@@ -29,7 +29,7 @@ class OcrController(
         produces = [MediaType.APPLICATION_JSON_VALUE],
     )
     fun extract(
-        @AuthenticationPrincipal principal: OidcUser?,
+        @AuthenticationPrincipal principal: AuthenticatedPrincipal?,
         request: HttpServletRequest,
         @RequestPart(OCR_IMAGE_FIELD_NAME, required = false) image: MultipartFile?,
     ): OcrExtractResponse {

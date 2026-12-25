@@ -12,8 +12,8 @@ import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.github.dobbylee.cherryk.presentation.auth.CurrentUserResolver
 import org.springframework.http.MediaType
+import org.springframework.security.core.AuthenticatedPrincipal
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -28,7 +28,7 @@ class CorrectionController(
 ) {
     @PostMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
     fun correct(
-        @AuthenticationPrincipal principal: OidcUser?,
+        @AuthenticationPrincipal principal: AuthenticatedPrincipal?,
         @RequestBody payload: JsonNode,
     ): CorrectionResponse {
         val authenticatedUser =

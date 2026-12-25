@@ -1,7 +1,7 @@
 package io.github.dobbylee.cherryk.presentation.auth
 
+import org.springframework.security.core.AuthenticatedPrincipal
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.core.oidc.user.OidcUser
 import org.springframework.security.web.csrf.CsrfToken
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
@@ -14,7 +14,7 @@ class AuthController(
 ) {
     @GetMapping("/me")
     fun me(
-        @AuthenticationPrincipal principal: OidcUser?,
+        @AuthenticationPrincipal principal: AuthenticatedPrincipal?,
         csrfToken: CsrfToken,
     ): MeResponse {
         check(csrfToken.token.isNotEmpty())
