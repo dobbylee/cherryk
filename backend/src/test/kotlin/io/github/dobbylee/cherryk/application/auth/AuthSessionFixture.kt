@@ -168,10 +168,14 @@ class PausePoint {
     ): AuthSessionStore =
         store.afterEach { name ->
             if (name == function.name && reached.count > 0) {
-                reached.countDown()
-                check(released.await(TIMEOUT.seconds, TimeUnit.SECONDS)) { "The pause was never released." }
+                here()
             }
         }
+
+    fun here() {
+        reached.countDown()
+        check(released.await(TIMEOUT.seconds, TimeUnit.SECONDS)) { "The pause was never released." }
+    }
 
     fun awaitReached() {
         assertTrue(reached.await(TIMEOUT.seconds, TimeUnit.SECONDS), "The transaction did not reach the pause.")

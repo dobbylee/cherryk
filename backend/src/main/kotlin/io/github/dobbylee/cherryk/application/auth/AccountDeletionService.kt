@@ -2,6 +2,7 @@ package io.github.dobbylee.cherryk.application.auth
 
 import io.github.dobbylee.cherryk.application.retryingDeadlocks
 import org.springframework.transaction.PlatformTransactionManager
+import java.time.Instant
 
 /** Deletes an account and everything it owns in one transaction. */
 class AccountDeletionService(
@@ -17,16 +18,30 @@ class AccountDeletionService(
      * user, the reverse of this deletion, so PostgreSQL may abort the deletion as a
      * deadlock victim. The whole transaction then runs again.
      */
-    fun delete(userId: Long): Boolean = retryingDeadlocks(MAX_DEADLOCK_RETRIES) { deleteOnce(userId) }
+    fun delete(userId: Long): Boolean = deleteIf(userId) { true }
 
-    private fun deleteOnce(userId: Long): Boolean =
-        transactions.execute {
-            if (!store.lockUser(userId, UserRowLock.DELETE)) {
-                return@execute false
+    /**
+     * Deletes the account only if it is still unfinished once its row is locked. A sign-in,
+     * refresh, or age confirmation changes that row, so none of them can be overlooked.
+     */
+    fun deleteUnfinished(
+        userId: Long,
+        inactiveSince: Instant,
+    ): Boolean = deleteIf(userId) { store.isUnfinishedAccount(userId, inactiveSince) }
+
+    private fun deleteIf(
+        userId: Long,
+        condition: () -> Boolean,
+    ): Boolean =
+        retryingDeadlocks(MAX_DEADLOCK_RETRIES) {
+            transactions.execute {
+                if (!store.lockUser(userId, UserRowLock.DELETE) || !condition()) {
+                    return@execute false
+                }
+                store.deleteSpringSessions(userId)
+                store.deleteUser(userId)
+                true
             }
-            store.deleteSpringSessions(userId)
-            store.deleteUser(userId)
-            true
         }
 
     private companion object {

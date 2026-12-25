@@ -31,12 +31,16 @@ class AuthMetrics(
         AtomicLong().also {
             Gauge.builder("cherryk.auth.cleanup.last.success", it, AtomicLong::toDouble).baseUnit("seconds").register(registry)
         }
+    private val unfinishedAccountsDeleted =
+        Counter.builder("cherryk.auth.cleanup.unfinished.accounts").register(registry)
 
     fun record(outcome: SignInOutcome) = signIns.getValue(outcome).increment()
 
     override fun record(outcome: RefreshOutcome) = refreshes.getValue(outcome).increment()
 
     fun recordCleanup(at: Instant) = lastCleanup.set(at.epochSecond)
+
+    fun recordUnfinishedAccountsDeleted(count: Int) = unfinishedAccountsDeleted.increment(count.toDouble())
 
     private fun MeterRegistry.outcomeCounter(
         name: String,

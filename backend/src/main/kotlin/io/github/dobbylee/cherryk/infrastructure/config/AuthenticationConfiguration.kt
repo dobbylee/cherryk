@@ -15,6 +15,7 @@ import io.github.dobbylee.cherryk.application.auth.AuthRecordCleanup
 import io.github.dobbylee.cherryk.application.auth.AuthSessionService
 import io.github.dobbylee.cherryk.application.auth.AuthSessionStore
 import io.github.dobbylee.cherryk.application.auth.SignedInPrincipals
+import io.github.dobbylee.cherryk.application.auth.UnfinishedAccountCleanup
 import io.github.dobbylee.cherryk.application.auth.UserRowLock
 import io.github.dobbylee.cherryk.infrastructure.errortracking.SentryErrorTracking
 import io.github.dobbylee.cherryk.infrastructure.metrics.AuthMetrics
@@ -116,11 +117,18 @@ class AuthenticationConfiguration(
     @Bean
     fun authRecordCleanupJob(
         store: AuthSessionStore,
+        accountDeletion: AccountDeletionService,
         clock: Clock,
         transactionManager: PlatformTransactionManager,
         metrics: AuthMetrics,
         errorTracking: SentryErrorTracking,
-    ) = AuthRecordCleanupJob(AuthRecordCleanup(store, clock, transactionManager), clock, metrics, errorTracking)
+    ) = AuthRecordCleanupJob(
+        AuthRecordCleanup(store, clock, transactionManager),
+        UnfinishedAccountCleanup(store, accountDeletion, clock),
+        clock,
+        metrics,
+        errorTracking,
+    )
 
     @Bean
     fun accountDeletionService(

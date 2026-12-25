@@ -127,7 +127,7 @@ class JpaMappingIntegrationTest(
         assertEquals(1, reloadedQuiz.choices.count { it.correct })
         assertTrue(entityManagerFactory.persistenceUnitUtil.isLoaded(reloadedQuiz, "choiceEntities"))
 
-        val reloadedAttempt = attemptRepository.findAll().single()
+        val reloadedAttempt = attemptRepository.findAll().single { it.userId == user.id }
         assertNotNull(reloadedAttempt.selectedChoiceId)
         assertTrue(reloadedAttempt.correct)
 

@@ -134,6 +134,26 @@ interface AuthSessionStore {
     /** Deletes the user and, through foreign keys, everything the user owns. */
     fun deleteUser(userId: Long)
 
+    /**
+     * Whether the account was created by this sign-in method, its age was never confirmed,
+     * it was last active at or before [inactiveSince], and it has no learning records.
+     *
+     * The sign-in that creates an account also records a `signed_in` event right after it.
+     * Without such an event the learner may never have seen the onboarding: the account is
+     * older than the token sign-in or was created while an older version was running. Those
+     * accounts never qualify, and neither do accounts whose event is gone.
+     */
+    fun isUnfinishedAccount(
+        userId: Long,
+        inactiveSince: Instant,
+    ): Boolean
+
+    /** Accounts that meet the conditions of [isUnfinishedAccount], the longest inactive first. */
+    fun findUnfinishedAccounts(
+        inactiveSince: Instant,
+        limit: Int,
+    ): List<Long>
+
     // Retention. Rows locked by a running request are skipped, never waited for.
 
     fun deleteExpiredSessions(now: Instant): Int

@@ -251,6 +251,29 @@ class JdbcAuthSessionStore(
             .update()
     }
 
+    override fun isUnfinishedAccount(
+        userId: Long,
+        inactiveSince: Instant,
+    ): Boolean =
+        jdbcClient
+            .sql("$UNFINISHED_ACCOUNTS AND account.id = :userId")
+            .param("inactiveSince", inactiveSince.toDatabase())
+            .param("userId", userId)
+            .query(Long::class.java)
+            .optional()
+            .isPresent
+
+    override fun findUnfinishedAccounts(
+        inactiveSince: Instant,
+        limit: Int,
+    ): List<Long> =
+        jdbcClient
+            .sql("$UNFINISHED_ACCOUNTS ORDER BY account.last_seen_at, account.id LIMIT :limit")
+            .param("inactiveSince", inactiveSince.toDatabase())
+            .param("limit", limit)
+            .query { resultSet, _ -> resultSet.getLong("id") }
+            .list()
+
     override fun deleteExpiredSessions(now: Instant): Int = deleteUnlocked("auth_sessions", "expires_at", now)
 
     override fun deleteTokensConsumedUntil(limit: Instant): Int =
@@ -291,4 +314,44 @@ class JdbcAuthSessionStore(
         getObject(column, OffsetDateTime::class.java).toInstant()
 
     private fun Instant.toDatabase(): OffsetDateTime = atOffset(ZoneOffset.UTC)
+
+    companion object {
+        /**
+         * An account with a row in one of these is never deleted automatically. A test
+         * requires that every table with user data is either here or part of the account itself.
+         */
+        val LEARNING_RECORD_TABLES =
+            listOf(
+                "corrections",
+                "quiz_attempts",
+                "user_tag_stats",
+                "learning_activities",
+                "usage_counters",
+                "usage_reservations",
+            )
+
+        // Creating the account and recording the sign-in are two transactions of one request.
+        // The time between them must stay far below a restart of the backend, or an account
+        // from just before an update could look like one that was created after it.
+        private const val SIGN_UP_SECONDS = 10
+
+        private val UNFINISHED_ACCOUNTS =
+            """
+            SELECT account.id
+            FROM users account
+            WHERE account.age_confirmed_at IS NULL
+              AND account.last_seen_at <= :inactiveSince
+              AND EXISTS (
+                  SELECT 1
+                  FROM auth_events event
+                  WHERE event.user_id = account.id
+                    AND event.event_type = 'signed_in'
+                    AND event.occurred_at >= account.created_at
+                    AND event.occurred_at < account.created_at + interval '$SIGN_UP_SECONDS seconds'
+              )
+            """.trimIndent() +
+                LEARNING_RECORD_TABLES.joinToString("") { table ->
+                    "\n  AND NOT EXISTS (SELECT 1 FROM $table WHERE $table.user_id = account.id)"
+                }
+    }
 }
