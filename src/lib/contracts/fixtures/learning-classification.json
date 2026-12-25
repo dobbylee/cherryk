@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "categories": [
+    "particles",
+    "verb_endings",
+    "word_choice",
+    "spelling_spacing",
+    "sentence_structure",
+    "politeness_style"
+  ],
+  "grammarTagCategories": {
+    "particle_subject": "particles",
+    "particle_topic": "particles",
+    "particle_object": "particles",
+    "particle_location": "particles",
+    "verb_conjugation": "verb_endings",
+    "honorific": "politeness_style",
+    "spacing": "spelling_spacing",
+    "word_choice": "word_choice",
+    "sentence_order": "sentence_structure",
+    "missing_word": "word_choice",
+    "unnatural": "politeness_style"
+  },
+  "detailTags": [
+    {
+      "code": "particle_subject",
+      "category": "particles",
+      "tag": "particle_subject",
+      "tagWhenOmission": "particle_subject"
+    },
+    {
+      "code": "particle_topic",
+      "category": "particles",
+      "tag": "particle_topic",
+      "tagWhenOmission": "particle_topic"
+    },
+    {
+      "code": "particle_object",
+      "category": "particles",
+      "tag": "particle_object",
+      "tagWhenOmission": "particle_object"
+    },
+    {
+      "code": "particle_location",
+      "category": "particles",
+      "tag": "particle_location",
+      "tagWhenOmission": "particle_location"
+    },
+    {
+      "code": "particle_other",
+      "category": "particles",
+      "tag": "particle_topic",
+      "tagWhenOmission": "particle_topic"
+    },
+    {
+      "code": "ending_tense",
+      "category": "verb_endings",
+      "tag": "verb_conjugation",
+      "tagWhenOmission": "verb_conjugation"
+    },
+    {
+      "code": "ending_connective",
+      "category": "verb_endings",
+      "tag": "verb_conjugation",
+      "tagWhenOmission": "verb_conjugation"
+    },
+    {
+      "code": "ending_final",
+      "category": "verb_endings",
+      "tag": "verb_conjugation",
+      "tagWhenOmission": "verb_conjugation"
+    },
+    {
+      "code": "ending_adnominal",
+      "category": "verb_endings",
+      "tag": "verb_conjugation",
+      "tagWhenOmission": "verb_conjugation"
+    },
+    {
+      "code": "conjugation_form",
+      "category": "verb_endings",
+      "tag": "verb_conjugation",
+      "tagWhenOmission": "verb_conjugation"
+    },
+    {
+      "code": "word_meaning",
+      "category": "word_choice",
+      "tag": "word_choice",
+      "tagWhenOmission": "missing_word"
+    },
+    {
+      "code": "word_collocation",
+      "category": "word_choice",
+      "tag": "word_choice",
+      "tagWhenOmission": "missing_word"
+    },
+    {
+      "code": "spelling",
+      "category": "spelling_spacing",
+      "tag": "word_choice",
+      "tagWhenOmission": "word_choice"
+    },
+    {
+      "code": "spacing",
+      "category": "spelling_spacing",
+      "tag": "spacing",
+      "tagWhenOmission": "spacing"
+    },
+    {
+      "code": "word_order",
+      "category": "sentence_structure",
+      "tag": "sentence_order",
+      "tagWhenOmission": "sentence_order"
+    },
+    {
+      "code": "honorific_subject",
+      "category": "politeness_style",
+      "tag": "honorific",
+      "tagWhenOmission": "honorific"
+    },
+    {
+      "code": "speech_level",
+      "category": "politeness_style",
+      "tag": "honorific",
+      "tagWhenOmission": "honorific"
+    },
+    {
+      "code": "naturalness",
+      "category": "politeness_style",
+      "tag": "unnatural",
+      "tagWhenOmission": "unnatural"
+    }
+  ]
+}
