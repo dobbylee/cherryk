@@ -3,9 +3,11 @@ import { z } from "zod";
 import {
   ApiContractError,
   ApiRequestError,
+  fetchBlob,
   fetchJson,
   fetchNoContent,
 } from "./client";
+import { onOnboardingRequired } from "./onboardingRequired";
 
 const OkResponseSchema = z.object({ ok: z.boolean() });
 
@@ -204,4 +206,59 @@ describe("fetchJson", () => {
 
     await fetchJson("/api/test", OkResponseSchema);
   });
+});
+
+describe("fetchBlob", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("returns the body unread and turns an error body into an API error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response('{"schemaVersion":1}'))
+        .mockResolvedValueOnce(
+          Response.json(
+            { error: { code: "maintenance", message: "Read-only." } },
+            { status: 503 },
+          ),
+        ),
+    );
+
+    const file = await fetchBlob("/api/v1/account/export", { method: "POST" });
+    expect(await file.text()).toBe('{"schemaVersion":1}');
+    await expect(
+      fetchBlob("/api/v1/account/export", { method: "POST" }),
+    ).rejects.toMatchObject({ status: 503, code: "maintenance" });
+  });
+});
+
+describe("onboarding requirement", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [403, "onboarding_required", 1],
+    [403, "forbidden", 0],
+    [400, "onboarding_required", 0],
+  ])(
+    "on status %i with code %s is reported %i times",
+    async (status, code, times) => {
+      const listener = vi.fn();
+      const stop = onOnboardingRequired(listener);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          Response.json({ error: { code, message: "Refused." } }, { status }),
+        ),
+      );
+
+      await expect(
+        fetchJson("/api/v1/learning/rhythm", OkResponseSchema),
+      ).rejects.toMatchObject({ status, code });
+      expect(listener).toHaveBeenCalledTimes(times);
+      stop();
+      await expect(fetchNoContent("/api/v1/test")).rejects.toBeTruthy();
+      expect(listener).toHaveBeenCalledTimes(times);
+    },
+  );
 });

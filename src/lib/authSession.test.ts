@@ -16,6 +16,10 @@ describe("resolveAuthSession", () => {
       status: "authenticated",
       user,
     });
+    const newUser = { ...user, onboardingRequired: true };
+    await expect(
+      resolveAuthSession(async () => ({ user: newUser })),
+    ).resolves.toEqual({ status: "onboarding-required", user: newUser });
     await expect(
       resolveAuthSession(async () => ({ user: null })),
     ).resolves.toEqual({

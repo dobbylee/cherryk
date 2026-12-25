@@ -1,28 +1,48 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchCurrentUser, login, logout } from "@/lib/api/auth";
+import { ApiRequestError } from "@/lib/api/client";
 import { resolveAuthSession } from "@/lib/authSession";
 import type { AuthUser } from "@/lib/contracts/auth";
 import { invalidateLatestRequest, runLatestRequest } from "@/lib/latestRequest";
 
+export type MessageTone = "error" | "neutral" | "success";
+
 type AuthSessionState = {
-  status: "loading" | "authenticated" | "signed-out" | "unavailable";
+  status:
+    | "loading"
+    | "authenticated"
+    | "onboarding-required"
+    | "signed-out"
+    | "unavailable";
+  // Null until onboarding is done, so pages send no request that would be refused.
   user: AuthUser | null;
+  onboardingUser: AuthUser | null;
   message: string | null;
+  messageTone: MessageTone;
 };
 
 const initialState: AuthSessionState = {
   status: "loading",
   user: null,
+  onboardingUser: null,
   message: null,
+  messageTone: "error",
 };
 
 // Protected pages redirect home when signed out. Keep the reason so the home
 // page can show it after the cookies are gone.
-let signedOutNotice: string | null = null;
+let signedOutNotice: { message: string; tone: MessageTone } | null = null;
+
+export function setSignedOutNotice(message: string, tone: MessageTone) {
+  signedOutNotice = { message, tone };
+}
 
 export function useAuthSession() {
+  const router = useRouter();
+  const isOnboardingPage = usePathname() === "/onboarding";
   const [session, setSession] = useState(initialState);
   const requestRef = useRef(0);
 
@@ -40,18 +60,31 @@ export function useAuthSession() {
     }
 
     const resolved = result.value;
-    if (resolved.status === "authenticated") {
+    if (
+      resolved.status === "authenticated" ||
+      resolved.status === "onboarding-required"
+    ) {
       signedOutNotice = null;
-    } else if (resolved.status === "signed-out" && resolved.message) {
-      signedOutNotice = resolved.message;
+      const isReady = resolved.status === "authenticated";
+      setSession({
+        ...initialState,
+        status: resolved.status,
+        user: isReady ? resolved.user : null,
+        onboardingUser: isReady ? null : resolved.user,
+      });
+      return;
+    }
+
+    if (resolved.status === "signed-out" && resolved.message) {
+      setSignedOutNotice(resolved.message, "error");
     }
     setSession({
+      ...initialState,
       status: resolved.status,
-      user: resolved.user,
-      message:
-        resolved.status === "authenticated"
-          ? null
-          : (resolved.message ?? signedOutNotice),
+      message: resolved.message ?? signedOutNotice?.message ?? null,
+      messageTone: resolved.message
+        ? "error"
+        : (signedOutNotice?.tone ?? "error"),
     });
   }, []);
 
@@ -59,6 +92,27 @@ export function useAuthSession() {
     void refresh();
     return () => invalidateLatestRequest(requestRef);
   }, [refresh]);
+
+  const mustLeaveForOnboarding =
+    session.status === "onboarding-required" && !isOnboardingPage;
+  useEffect(() => {
+    if (mustLeaveForOnboarding) {
+      router.replace("/onboarding");
+    }
+  }, [mustLeaveForOnboarding, router]);
+
+  /** The client already tried to refresh, so a 401 from any request is final. */
+  const endSessionOn401 = useCallback((error: unknown) => {
+    if (!(error instanceof ApiRequestError) || error.status !== 401) {
+      return false;
+    }
+    if (error.code === "session_revoked") {
+      setSignedOutNotice(error.message, "error");
+    }
+    invalidateLatestRequest(requestRef);
+    setSession({ ...initialState, status: "signed-out" });
+    return true;
+  }, []);
 
   const signIn = useCallback(async () => {
     invalidateLatestRequest(requestRef);
@@ -73,6 +127,7 @@ export function useAuthSession() {
       setSession((current) => ({
         ...current,
         status: "unavailable",
+        messageTone: "error",
         message: error instanceof Error ? error.message : "Sign-in failed.",
       }));
     }
@@ -87,17 +142,14 @@ export function useAuthSession() {
     const result = await runLatestRequest(requestRef, logout);
     if (result.status === "success") {
       signedOutNotice = null;
-      setSession({
-        status: "signed-out",
-        user: null,
-        message: null,
-      });
+      setSession({ ...initialState, status: "signed-out" });
       return true;
     }
     if (result.status === "error") {
       setSession((current) => ({
         ...current,
         status: "unavailable",
+        messageTone: "error",
         message:
           result.error instanceof Error
             ? result.error.message
@@ -109,6 +161,7 @@ export function useAuthSession() {
 
   return {
     ...session,
+    endSessionOn401,
     refresh,
     signIn,
     signOut,

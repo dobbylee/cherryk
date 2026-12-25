@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RefreshOutcome } from "@/lib/api/sessionRefresh";
 
 const mocks = vi.hoisted(() => ({
+  redirect: vi.fn(),
   refresh: vi.fn(),
   refreshSession: vi.fn(),
   requireAdminAccount: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => {
   const router = { refresh: mocks.refresh };
-  return { useRouter: () => router };
+  return { redirect: mocks.redirect, useRouter: () => router };
 });
 vi.mock("@/lib/api/sessionRefresh", () => ({
   refreshSession: mocks.refreshSession,
@@ -60,13 +61,23 @@ describe("AdminQuizzesLayout", () => {
   it.each([
     ["unauthorized", signInMessage],
     ["forbidden", "This Google account does not have admin access."],
-    ["onboarding_required", "Finish setting up your account to continue."],
   ] as const)("explains %s without refreshing", async (code, message) => {
     deny(code);
     await renderLayout();
     expect(screen.getByText(message)).toBeTruthy();
     expect(screen.queryByText("Admin workspace")).toBeNull();
     expect(mocks.refreshSession).not.toHaveBeenCalled();
+  });
+
+  it("sends an administrator without onboarding there", async () => {
+    deny("onboarding_required");
+    mocks.redirect.mockImplementation(() => {
+      throw new Error("NEXT_REDIRECT");
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(renderLayout()).rejects.toThrow("NEXT_REDIRECT");
+    error.mockRestore();
+    expect(mocks.redirect).toHaveBeenCalledWith("/onboarding");
   });
 
   it("does not present a backend failure as an access decision", async () => {

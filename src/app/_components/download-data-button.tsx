@@ -1,0 +1,64 @@
+"use client";
+
+import { useState } from "react";
+import { exportAccountData } from "@/lib/api/account";
+
+const FILE_NAME = "cherryk-data.json";
+
+type DownloadStatus = "idle" | "loading" | "done" | "error";
+
+export function DownloadDataButton({
+  endSessionOn401,
+}: {
+  endSessionOn401: (error: unknown) => boolean;
+}) {
+  const [status, setStatus] = useState<DownloadStatus>("idle");
+
+  async function handleDownload() {
+    setStatus("loading");
+    try {
+      saveFile(await exportAccountData());
+      setStatus("done");
+    } catch (error) {
+      if (!endSessionOn401(error)) {
+        setStatus("error");
+      }
+    }
+  }
+
+  return (
+    <div className="grid justify-items-start gap-2">
+      <button
+        className="button-secondary"
+        disabled={status === "loading"}
+        onClick={() => void handleDownload()}
+        type="button"
+      >
+        {status === "loading" ? "Preparing your file..." : "Download my data"}
+      </button>
+      <p
+        className={`text-sm leading-6 ${
+          status === "error" ? "text-[var(--danger)]" : "text-[var(--muted)]"
+        }`}
+        role="status"
+      >
+        {status === "done" ? `${FILE_NAME} is ready in your downloads.` : null}
+        {status === "error"
+          ? "We couldn’t prepare your file. Please try again."
+          : null}
+      </p>
+    </div>
+  );
+}
+
+function saveFile(file: Blob) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = FILE_NAME;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Some browsers read the file only after the click has been handled.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

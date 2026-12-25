@@ -61,6 +61,21 @@ describe("home learning rhythm", () => {
     expect(screen.queryByText("Your learning rhythm")).toBeNull();
   });
 
+  it("sends no learning request while onboarding is required", () => {
+    mocks.useAuthSession.mockReturnValue({
+      user: null,
+      status: "onboarding-required",
+      signIn: vi.fn(),
+      signOut: vi.fn(),
+      message: null,
+    });
+    render(<HomePage />);
+    expect(mocks.fetchLearningRhythm).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Sign in with Google" }),
+    ).toHaveProperty("disabled", true);
+  });
+
   it.each([
     ["signed-out", true],
     ["unavailable", false],

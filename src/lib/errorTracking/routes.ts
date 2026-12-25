@@ -7,8 +7,10 @@ export const PAGE_ROUTES = [
   "/",
   "/admin/quizzes",
   "/correction",
+  "/onboarding",
   "/privacy",
   "/quizzes",
+  "/settings",
   "/terms",
 ];
 

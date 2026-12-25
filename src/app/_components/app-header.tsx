@@ -11,6 +11,9 @@ const navigationItems = [
   { href: "/quizzes", label: "Practice" },
 ] as const;
 
+const userMenuItemClassName =
+  "flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]";
+
 export function AppHeader({
   authBusy,
   loginUnavailable = false,
@@ -171,15 +174,23 @@ export function AppHeader({
                   {displayName}
                 </p>
               </div>
+              <Link
+                aria-current={pathname === "/settings" ? "page" : undefined}
+                className={userMenuItemClassName}
+                href="/settings"
+                onClick={() => setIsUserMenuOpen(false)}
+              >
+                Settings
+              </Link>
               <button
-                className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)]"
+                className={userMenuItemClassName}
                 onClick={() => {
                   setIsUserMenuOpen(false);
                   onLogout();
                 }}
                 type="button"
               >
-                Log out
+                <span className="text-sm font-semibold">Log out</span>
               </button>
             </div>
           ) : null}

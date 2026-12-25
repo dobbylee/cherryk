@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { AdminAuthError, requireAdminAccount } from "@/lib/api/adminAccess";
 import {
@@ -42,9 +43,7 @@ function AdminAccessDenied({ error }: { error: AdminAuthError }) {
         />
       );
     case "onboarding_required":
-      return (
-        <AdminAccessMessage message="Finish setting up your account to continue." />
-      );
+      redirect("/onboarding");
     case "forbidden":
       return (
         <AdminAccessMessage message="This Google account does not have admin access." />

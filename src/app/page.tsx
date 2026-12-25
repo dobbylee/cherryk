@@ -18,6 +18,7 @@ import type { AuthUser } from "@/lib/contracts/auth";
 export default function HomePage() {
   const {
     message,
+    messageTone,
     signIn,
     signOut,
     status: authStatus,
@@ -28,7 +29,9 @@ export default function HomePage() {
     <main className="app-shell">
       <div className="app-container flex flex-col gap-5 sm:gap-7">
         <AppHeader
-          authBusy={authStatus === "loading"}
+          authBusy={
+            authStatus === "loading" || authStatus === "onboarding-required"
+          }
           loginUnavailable={authStatus === "unavailable"}
           onLogin={() => void signIn()}
           onLogout={() => void signOut()}
@@ -36,7 +39,9 @@ export default function HomePage() {
         />
 
         {message && (user || authStatus === "signed-out") ? (
-          <ErrorMessage message={message} />
+          <div className={`status-${messageTone}`} role="status">
+            {message}
+          </div>
         ) : null}
 
         {user ? <LearnerDashboard user={user} /> : <GuestHome />}
@@ -303,13 +308,5 @@ function CapabilityCard({
         {description}
       </p>
     </article>
-  );
-}
-
-function ErrorMessage({ message }: { message: string }) {
-  return (
-    <div className="status-error" role="status">
-      {message}
-    </div>
   );
 }

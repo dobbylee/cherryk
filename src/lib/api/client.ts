@@ -1,5 +1,6 @@
 import type { ZodType } from "zod";
 import { readCsrfToken } from "./csrfToken";
+import { reportOnboardingRequired } from "./onboardingRequired";
 import { refreshCheckpoint, refreshSession } from "./sessionRefresh";
 
 // A 401 can resend the request, so the body must be readable more than once.
@@ -32,12 +33,7 @@ export async function fetchJson<TResponse>(
   const payload = await readJsonBody(response);
 
   if (!response.ok) {
-    const apiError = readApiError(payload);
-    throw new ApiRequestError(
-      apiError?.message ?? `Request failed with status ${response.status}`,
-      response.status,
-      apiError?.code,
-    );
+    throw toRequestError(response, payload);
   }
 
   const result = schema.safeParse(payload);
@@ -56,9 +52,26 @@ export async function fetchNoContent(
     return;
   }
 
-  const payload = await readJsonBody(response);
+  throw toRequestError(response, await readJsonBody(response));
+}
+
+export async function fetchBlob(
+  path: string,
+  init?: ApiRequestInit,
+): Promise<Blob> {
+  const response = await sendRequest(path, init);
+  if (!response.ok) {
+    throw toRequestError(response, await readJsonBody(response));
+  }
+  return response.blob();
+}
+
+function toRequestError(response: Response, payload: unknown) {
   const apiError = readApiError(payload);
-  throw new ApiRequestError(
+  if (response.status === 403 && apiError?.code === "onboarding_required") {
+    reportOnboardingRequired();
+  }
+  return new ApiRequestError(
     apiError?.message ?? `Request failed with status ${response.status}`,
     response.status,
     apiError?.code,

@@ -10,7 +10,15 @@ const mocks = vi.hoisted(() => ({
   login: vi.fn(),
   logout: vi.fn(),
 }));
+const navigation = vi.hoisted(() => ({ pathname: "/", replace: vi.fn() }));
 vi.mock("@/lib/api/auth", () => mocks);
+vi.mock("next/navigation", () => {
+  const router = { replace: navigation.replace };
+  return {
+    usePathname: () => navigation.pathname,
+    useRouter: () => router,
+  };
+});
 
 const user = {
   id: "1",
@@ -27,7 +35,10 @@ async function renderSettled() {
 }
 
 describe("useAuthSession", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    navigation.pathname = "/";
+  });
   afterEach(cleanup);
 
   it.each([
@@ -58,6 +69,46 @@ describe("useAuthSession", () => {
     mocks.fetchCurrentUser.mockImplementation(fetchCurrentUser);
     const { result } = await renderSettled();
     expect(result.current.status).toBe(status);
+  });
+
+  it.each([
+    ["/", 1],
+    ["/onboarding", 0],
+  ])(
+    "holds back a user who must finish onboarding on %s",
+    async (path, moves) => {
+      navigation.pathname = path;
+      mocks.fetchCurrentUser.mockResolvedValue({
+        user: { ...user, onboardingRequired: true },
+      });
+      const { result } = await renderSettled();
+      expect(result.current).toMatchObject({
+        status: "onboarding-required",
+        user: null,
+        onboardingUser: { id: "1" },
+      });
+      expect(navigation.replace.mock.calls).toEqual(
+        Array.from({ length: moves }, () => ["/onboarding"]),
+      );
+    },
+  );
+
+  it("ends the session only for a 401", async () => {
+    mocks.fetchCurrentUser.mockResolvedValue({ user });
+    const { result } = await renderSettled();
+    for (const error of [
+      new ApiRequestError("Forbidden.", 403),
+      new ApiRequestError("Unavailable.", 503),
+      new TypeError("Failed to fetch"),
+    ]) {
+      act(() => expect(result.current.endSessionOn401(error)).toBe(false));
+    }
+    expect(result.current.status).toBe("authenticated");
+
+    act(() => {
+      result.current.endSessionOn401(new ApiRequestError("Sign in.", 401));
+    });
+    expect(result.current).toMatchObject({ status: "signed-out", user: null });
   });
 
   it("keeps the revoked-session reason for the page the user lands on", async () => {

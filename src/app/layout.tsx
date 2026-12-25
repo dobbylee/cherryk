@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { OnboardingRedirect } from "@/app/_components/onboarding-redirect";
 import { SiteFooter } from "@/app/_components/site-footer";
 import "./globals.css";
 
@@ -65,6 +66,7 @@ export default function RootLayout({
           {children}
           <SiteFooter />
         </div>
+        <OnboardingRedirect />
         <Analytics />
       </body>
     </html>
