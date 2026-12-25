@@ -699,6 +699,39 @@ location from the connection, so also add the advanced data scrubbing rule
    readable stacks and without an IP address or `user.geo` location. Delivery from Vercel functions relies on
    the host's request context and has only been tested locally.
 
+Since the token sign-in, a broken `CHERRYK_SESSION` cookie no longer causes the `500` that
+earlier checks used: the backend ignores that cookie. No public request replaces it. To
+confirm backend delivery, run the deployed image once against an empty database of its own
+and stop that database. The hourly cleanup then fails and reports a
+`CannotCreateTransactionException`. It first runs one minute after startup, so stop the
+database within that minute. If you miss it, the next run is an hour later: remove both
+containers and start again. The commands pass only the DSN and touch neither the running
+backend nor its database:
+
+```bash
+image=$(sudo docker inspect -f '{{.Config.Image}}' cherryk-backend)
+sudo docker network create sentry-probe
+sudo docker run -d --name sentry-probe-db --network sentry-probe \
+  -e POSTGRES_USER=cherryk -e POSTGRES_PASSWORD=cherryk postgres:18.6
+sleep 10
+sudo sh -c 'grep "^SENTRY_DSN=" /opt/cherryk/backend.env.production |
+  docker run -d --name sentry-probe --network sentry-probe --env-file /dev/stdin \
+    -e DATABASE_URL=jdbc:postgresql://sentry-probe-db:5432/cherryk \
+    -e SESSION_COOKIE_SECURE=false -e CHERRYK_LOCAL_LOGIN_ENABLED=true \
+    -e GOOGLE_CLIENT_ID=unused -e GOOGLE_CLIENT_SECRET=unused "$1"' sh "$image"
+# Repeat until this prints both lines, then stop the database within a minute.
+sudo docker logs sentry-probe 2>&1 | grep -E 'Error tracking is enabled|Started CherryK'
+sudo docker stop sentry-probe-db
+# About 70 seconds after startup this prints one line, and one event arrives.
+sudo docker logs sentry-probe 2>&1 | grep 'authentication records failed'
+sudo docker rm -f -v sentry-probe sentry-probe-db
+sudo docker network rm sentry-probe
+```
+
+The event carries no route, because no request caused it. For a server-rendering error, open
+`/admin/quizzes` once the next time the backend is in `write-frozen` mode: the admin check
+then gets a `503` and the page fails to render. Do not freeze Production only for this.
+
 To turn it off, clear the variable and recreate the backend or redeploy the frontend.
 
 ## Uptime and backup alerts
@@ -845,6 +878,143 @@ signs in. The role is then stored in `user_roles` and read on every admin reques
 **Removing an address from the list no longer revokes access**, and a role that was revoked
 in the database is not granted again.
 
+### Admin role changes
+
+There is no screen or API for this. Every change is an approved Production database change.
+The commands below use this shell function on the server, which prints no credentials:
+
+```bash
+db() { sudo docker exec -i cherryk-postgres sh -c \
+  'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' psql "$@"; }
+```
+
+List every account that has or had the role. For a new grant, look up the id as described in
+"Account deletion and data downloads" instead:
+
+```bash
+db <<'SQL'
+SELECT users.id, users.email, role.granted_by, role.granted_at, role.revoked_at
+FROM user_roles role JOIN users ON users.id = role.user_id
+ORDER BY users.id;
+SQL
+```
+
+**Revoke**, in this order:
+
+1. Remove the address from `ADMIN_EMAILS` in `/opt/cherryk/backend.env.production` and recreate
+   only `backend`. If the address stays listed, deleting the account and signing up again
+   grants the role again, and so does a rollback to an image that reads only the list.
+2. Revoke the role. It applies to the next request, and the learner stays signed in:
+
+   ```bash
+   db -v user_id=<id> <<'SQL'
+   WITH revoked AS (
+       UPDATE user_roles
+       SET revoked_at = now()
+       WHERE user_id = :user_id AND role = 'admin' AND revoked_at IS NULL
+       RETURNING user_id, revoked_at
+   )
+   INSERT INTO auth_events (user_id, event_type, occurred_at)
+   SELECT user_id, 'admin_revoked', revoked_at FROM revoked;
+   SQL
+   ```
+
+`INSERT 0 1` means the role was revoked. `INSERT 0 0` means nothing was: the id is wrong, the
+role was already revoked, or the user never had one. A user without a role row can still be
+granted the role at a later sign-in while the address is listed.
+
+**Grant or restore.** The learner must have signed in once. `INSERT 0 0` means the role is
+already active:
+
+```bash
+db -v user_id=<id> <<'SQL'
+WITH granted AS (
+    INSERT INTO user_roles (user_id, role, granted_by, granted_at)
+    VALUES (:user_id, 'admin', 'operator', now())
+    ON CONFLICT (user_id, role) DO UPDATE
+    SET granted_by = 'operator', granted_at = now(), revoked_at = NULL
+    WHERE user_roles.revoked_at IS NOT NULL
+    RETURNING user_id, granted_at
+)
+INSERT INTO auth_events (user_id, event_type, occurred_at)
+SELECT user_id, 'admin_granted', granted_at FROM granted;
+SQL
+```
+
+Each statement changes the role and records the event together. If one fails with SQLSTATE
+`40P01`, a deadlock, nothing was changed: run it again.
+
+### Account deletion and data downloads
+
+Learners delete their account and download their data in Settings. Deletion removes the
+`users` row, and foreign keys remove everything the learner owns, in one transaction.
+
+- **Deletion request by email:** first ask the learner to use Settings. If they cannot, verify
+  that they control the account and run the commands below as an approved Production change.
+- **Data request by email:** first ask the learner to use Settings. If they cannot, verify
+  that they control the account, and then get the owner's approval for that one request
+  before reading any of their data. Prepare only that learner's records, the same kinds that
+  a download contains, on the server. Send them only to the email address of the account,
+  and delete the working copy right after. Do not put them in notes, tickets, or logs.
+- A `500` from the deletion request does not say whether the account is gone, and a `401`
+  from `me` does not either, because it also means that only the device session ended. Look
+  the account up as below. No row, or only one created after the deletion, means it is gone.
+- **Unfinished setup:** an hourly job deletes accounts that were created after the token
+  sign-in was released, never confirmed their age, and have no learning records, about 24
+  hours after their last activity. Older accounts and accounts with learning records never
+  qualify. A failed run reports itself to Sentry and the next run tries again. No setting
+  turns the job off: only an image without it does.
+- Deleted data stays in backups until they expire. Restoring Production from a backup brings
+  back accounts deleted after it was taken, and nothing lists them, because no record of a
+  deletion is kept.
+- Deleting an account and signing up again resets the daily limits of that learner. The
+  service-wide limits still count the earlier usage.
+
+The commands read the address from a prompt and pass it through standard input. That keeps
+it out of the shell history, the process list, and the `sudo` log. Never pass it with `-v` or
+type it into the SQL. `db` is defined in "Admin role changes". Look up the account:
+
+```bash
+read -r -p 'Email: ' email
+{ printf "\\set email '%s'\n" "$(printf '%s' "$email" | sed "s/'/''/g")"
+  cat <<'SQL'
+SELECT id, created_at, last_seen_at FROM users WHERE lower(email) = lower(:'email');
+SQL
+} | db
+```
+
+Delete it, in the same shell. This does the same as Settings and cannot be undone:
+
+```bash
+read -r -p 'Id: ' user_id
+{ printf "\\set user_id '%s'\n\\set email '%s'\n" "$user_id" "$(printf '%s' "$email" | sed "s/'/''/g")"
+  cat <<'SQL'
+BEGIN;
+SELECT set_config('deletion.email', lower(:'email'), true) \g /dev/null
+SELECT id FROM users
+WHERE id = :'user_id'::bigint AND lower(email) = current_setting('deletion.email')
+FOR UPDATE;
+DELETE FROM spring_session
+WHERE principal_name IN (
+    SELECT identity.subject
+    FROM user_identities identity JOIN users ON users.id = identity.user_id
+    WHERE users.id = :'user_id'::bigint
+      AND lower(users.email) = current_setting('deletion.email')
+      AND identity.issuer = 'https://accounts.google.com'
+);
+DELETE FROM users
+WHERE id = :'user_id'::bigint AND lower(email) = current_setting('deletion.email');
+COMMIT;
+SQL
+} | db
+unset email user_id
+```
+
+The last `DELETE` line counts the account. `DELETE 1` means it and everything it owns are
+gone. `DELETE 0` means that no account has both this id and this address, and nothing was
+deleted. The `DELETE` line before it counts only sign-in records from before the token
+sign-in and is often `0`. On SQLSTATE `40P01` nothing was deleted: run it again.
+
 ### Authentication keys
 
 `CHERRYK_AUTH_KEYS` holds one or more `name:secret` pairs, separated by commas. A name has
@@ -871,13 +1041,108 @@ cd /opt/cherryk && sudo docker compose run --rm --no-deps --entrypoint sh backen
 - **Database restored from a backup:** replace the key and empty `auth_sessions`. The restored
   rows would sign devices back in, and reused ids could match old tokens to other learners.
 
-### Rolling back the token sign-in
+### Releasing the token sign-in
 
-The previous image starts on the same schema. Learners who signed in since the switch must
-sign in again. That image reads admin access from `ADMIN_EMAILS` alone, so check the list for
-revoked admins, and it does not ask for an age confirmation. Before moving forward again,
-empty `auth_sessions` (approved Production change); otherwise devices that signed out during
-the rollback are signed in again.
+The switch adds no migration, so it needs no `write-frozen` window, but V14 and V15 must
+already be in Production. It signs everyone out once. One SHA goes through every step:
+
+1. Set `POLICY_EFFECTIVE_DATE` in `src/app/_components/policy-page.tsx` to the planned
+   deployment date. `/privacy` and `/terms` both show it, and a test fails until it is a date.
+2. Push that commit to `preview` and wait for its CI to succeed.
+3. Verify the same SHA in an on-demand full-stack Preview (see "Deployment topology"): a real
+   Google login, the cookies above through the Vercel rewrite, and an image upload near 5MB
+   with an expired access token.
+4. Add `CHERRYK_AUTH_KEYS` and check that the container receives it (see "Authentication
+   keys"). The running image ignores it. Without it the new image does not start and the
+   wrapper restores the old one.
+5. Verify a fresh backup.
+6. Fast-forward `main` to the same SHA and push it.
+
+Any later commit, including a changed date, is a new SHA and starts again at step 1.
+
+The push deploys Vercel first. Until the backend follows, the new pages run against the old
+backend, where Settings does not work yet.
+
+Check without signing in:
+
+```bash
+status() { curl -s -o /dev/null -w '%{http_code}\n' "$@"; }
+curl -s https://cherryk.kr/api/v1/auth/me; echo
+status -H 'Cookie: CHERRYK_ACCESS=invalid' https://cherryk.kr/api/v1/auth/me
+status https://cherryk.kr/api/auth/login/local
+status https://cherryk.kr/api/v1/admin/access
+status -X POST https://cherryk.kr/api/auth/refresh
+status -X POST -H 'Cookie: CHERRYK_REFRESH=invalid' https://cherryk.kr/api/auth/refresh
+```
+
+| Request                             | Expected        | Before the switch |
+| ----------------------------------- | --------------- | ----------------- |
+| `me`                                | `{"user":null}` | same              |
+| `me` with an invalid access cookie  | `401`           | `200`             |
+| `/api/auth/login/local`             | `404`           | `401`             |
+| Admin access                        | `401`           | same              |
+| Refresh without cookies             | `401`           | same              |
+| Refresh with a cookie, without CSRF | `403`           | `401`             |
+
+Then sign in with Google and check onboarding, a refresh after 15 minutes, two open tabs,
+logout, signing out another device (its next request gets `401`), admin access, and the new
+date on `/privacy` and `/terms`. `cherryk_auth_cleanup_last_success_seconds` must leave `0`
+about a minute after startup, and this must return zero:
+
+```sql
+SELECT count(*) FROM spring_session
+WHERE to_timestamp(creation_time / 1000.0) > '<time the new backend started, in UTC>+00';
+```
+
+#### Rolling back
+
+The previous image starts on the same schema, but it behaves differently:
+
+- Learners who signed in since the switch must sign in again. Deleted accounts stay deleted.
+- It reads admin access from `ADMIN_EMAILS` alone. Check the list for revoked admins; admins
+  granted only in the database lose access.
+- It neither asks for an age confirmation nor offers what Settings needs.
+
+To act at once, put the backend back first. The new pages still work with the previous
+backend, except for Settings, but the previous pages do not work with the new backend, which
+answers `403 onboarding_required` to accounts without an age confirmation:
+
+```bash
+sudo env DEPLOY_SHA=<previous SHA> /opt/cherryk/operator/deploy-backend.sh
+```
+
+`main` still names the new release, so do not re-run its deployment and do not push anything
+except the revert below. Every push to `main` deploys the backend of that commit too.
+**Never revert only the frontend:** once CI succeeds, that push starts the token sign-in again
+on the backend and skips emptying `auth_sessions`.
+
+Then make the rollback permanent. Revert the whole switch, frontend and backend, in one
+commit, let its CI succeed on `preview`, and fast-forward `main` to it. Vercel and the
+wrapper then deploy matching versions. The revert also brings back the earlier privacy notice
+and terms, so give them the date of the revert. If the wrapper rolled back by itself, the
+backend is already back: either revert the same way or fix the cause and move forward.
+
+Normally leave Vercel alone until that push. Use its Instant Rollback, after the backend, only
+if the new pages themselves do harm. It serves a build that was already live in Production,
+which is not the Promote to Production that this project rules out for delivering a release.
+But it also stops later pushes to `main` from going live, and the only way out is to promote a
+deployment. That step therefore needs approval as an exception, and only for the Production
+deployment that Vercel built from the revert commit on `main`.
+
+#### Moving forward again
+
+Empty `auth_sessions` while the previous image is still running, before pushing `main` or
+re-running the deployment. This is an approved Production change that signs everyone out.
+Without it, devices that signed out during the rollback are signed in again. It also applies
+after the wrapper rolled back by itself. `db` is defined in "Admin role changes":
+
+```bash
+db <<'SQL'
+DELETE FROM auth_sessions;
+SQL
+```
+
+Then release again from step 1 above, with the frontend and backend in the same commit.
 
 Flyway V6 guarded and backfilled verified Google provider/account subjects into
 `user_identities` before the retired authentication runtime was removed. A
