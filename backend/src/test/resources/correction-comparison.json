@@ -1,0 +1,436 @@
+[
+  {
+    "text": "오늘은 날씨를 추워요.",
+    "corrected": ["오늘은 날씨가 추워요."],
+    "detailTag": "particle_subject",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저은 학생이에요.",
+    "corrected": ["저는 학생이에요."],
+    "detailTag": "particle_topic",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "저는 커피가 마셔요.",
+    "corrected": ["저는 커피를 마셔요."],
+    "detailTag": "particle_object",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 도서관에 공부해요.",
+    "corrected": ["저는 도서관에서 공부해요."],
+    "detailTag": "particle_location",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 사과과 바나나를 샀어요.",
+    "corrected": [
+      "저는 사과와 바나나를 샀어요.",
+      "저는 사과하고 바나나를 샀어요.",
+      "저는 사과랑 바나나를 샀어요."
+    ],
+    "detailTag": "particle_other",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "어제 친구를 만나요. 우리는 같이 커피를 마셨어요.",
+    "corrected": ["어제 친구를 만났어요. 우리는 같이 커피를 마셨어요."],
+    "detailTag": "ending_tense",
+    "errorPattern": "omission"
+  },
+  {
+    "text": "늦게 일어나고 학교에 지각했어요.",
+    "corrected": [
+      "늦게 일어나서 학교에 지각했어요.",
+      "늦게 일어나 학교에 지각했어요."
+    ],
+    "detailTag": "ending_connective",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "나는 매일 책을 읽다.",
+    "corrected": [
+      "나는 매일 책을 읽는다.",
+      "나는 매일 책을 읽어.",
+      "나는 매일 책을 읽어요.",
+      "나는 매일 책을 읽습니다."
+    ],
+    "detailTag": "ending_final",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "어제 먹는 빵이 맛있었어요.",
+    "corrected": [
+      "어제 먹은 빵이 맛있었어요.",
+      "어제 먹었던 빵이 맛있었어요.",
+      "어제 먹던 빵이 맛있었어요."
+    ],
+    "detailTag": "ending_adnominal",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 밥을 먹아요.",
+    "corrected": ["저는 밥을 먹어요."],
+    "detailTag": "conjugation_form",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "제 생각은 친구와 틀려요.",
+    "corrected": [
+      "제 생각은 친구와 달라요.",
+      "제 생각은 친구 생각과 달라요.",
+      "제 생각은 친구의 생각과 달라요."
+    ],
+    "detailTag": "word_meaning",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 어제 모자를 입었어요.",
+    "corrected": ["저는 어제 모자를 썼어요."],
+    "detailTag": "word_collocation",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 떡뽁이를 좋아해요.",
+    "corrected": ["저는 떡볶이를 좋아해요."],
+    "detailTag": "spelling",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "저는한국어를 배워요.",
+    "corrected": ["저는 한국어를 배워요."],
+    "detailTag": "spacing",
+    "errorPattern": null
+  },
+  {
+    "text": "저는 안 숙제를 했어요.",
+    "corrected": [
+      "저는 숙제를 안 했어요.",
+      "저는 숙제 안 했어요.",
+      "저는 숙제를 하지 않았어요."
+    ],
+    "detailTag": "word_order",
+    "errorPattern": null
+  },
+  {
+    "text": "할아버지께서 지금 밥을 먹어요.",
+    "corrected": [
+      "할아버지께서 지금 밥을 드세요.",
+      "할아버지께서 지금 밥을 드십니다.",
+      "할아버지께서 지금 밥을 드시고 계세요.",
+      "할아버지께서 지금 밥을 드시고 계십니다.",
+      "할아버지께서 지금 진지를 드세요.",
+      "할아버지께서 지금 진지를 드십니다.",
+      "할아버지께서 지금 진지를 잡수세요.",
+      "할아버지께서 지금 식사하세요.",
+      "할아버지께서 지금 식사하십니다.",
+      "할아버지께서 지금 식사를 하세요.",
+      "할아버지께서 지금 식사를 하십니다.",
+      "할아버지께서 지금 식사하고 계세요.",
+      "할아버지께서 지금 식사를 하고 계세요."
+    ],
+    "detailTag": "honorific_subject",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 학생입니다. 한국어를 공부해.",
+    "corrected": [
+      "저는 학생입니다. 한국어를 공부합니다.",
+      "저는 학생입니다. 한국어를 공부해요."
+    ],
+    "detailTag": "speech_level",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 지금 피곤함을 가지고 있어요.",
+    "corrected": ["저는 지금 피곤해요."],
+    "detailTag": "naturalness",
+    "errorPattern": null
+  },
+  {
+    "text": "저는 주말에 친구와 영화를 봤어요.",
+    "corrected": ["저는 주말에 친구와 영화를 봤어요."],
+    "detailTag": null,
+    "errorPattern": null
+  },
+  {
+    "text": "오늘 날씨가 정말 좋네요!",
+    "corrected": ["오늘 날씨가 정말 좋네요!"],
+    "detailTag": null,
+    "errorPattern": null
+  },
+  {
+    "text": "어제 친구이 우리 집에 왔어요.",
+    "corrected": ["어제 친구가 우리 집에 왔어요."],
+    "detailTag": "particle_subject",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "제 이름을 마리아예요.",
+    "corrected": ["제 이름은 마리아예요."],
+    "detailTag": "particle_topic",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "어제 영화을 봤어요.",
+    "corrected": ["어제 영화를 봤어요."],
+    "detailTag": "particle_object",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "지금 집에서 있어요.",
+    "corrected": ["지금 집에 있어요."],
+    "detailTag": "particle_location",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 빵와 우유를 샀어요.",
+    "corrected": [
+      "저는 빵과 우유를 샀어요.",
+      "저는 빵하고 우유를 샀어요.",
+      "저는 빵이랑 우유를 샀어요."
+    ],
+    "detailTag": "particle_other",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "내일 비가 왔어요. 우산을 가져가세요.",
+    "corrected": [
+      "내일 비가 올 거예요. 우산을 가져가세요.",
+      "내일 비가 와요. 우산을 가져가세요.",
+      "내일 비가 오겠어요. 우산을 가져가세요.",
+      "내일 비가 올 것 같아요. 우산을 가져가세요."
+    ],
+    "detailTag": "ending_tense",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "시간이 없어서 빨리 가세요.",
+    "corrected": ["시간이 없으니까 빨리 가세요.", "시간이 없으니 빨리 가세요."],
+    "detailTag": "ending_connective",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "오늘은 정말 덥는다.",
+    "corrected": [
+      "오늘은 정말 덥다.",
+      "오늘은 정말 더워.",
+      "오늘은 정말 덥네.",
+      "오늘은 정말 더워요.",
+      "오늘은 정말 덥습니다.",
+      "오늘은 정말 덥네요."
+    ],
+    "detailTag": "ending_final",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 예쁘는 꽃을 샀어요.",
+    "corrected": ["저는 예쁜 꽃을 샀어요."],
+    "detailTag": "ending_adnominal",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "오늘은 날씨가 춥어요.",
+    "corrected": ["오늘은 날씨가 추워요."],
+    "detailTag": "conjugation_form",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "선생님께서 저에게 한국어를 배워 주셨어요.",
+    "corrected": ["선생님께서 저에게 한국어를 가르쳐 주셨어요."],
+    "detailTag": "word_meaning",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "어제 피아노를 놀았어요.",
+    "corrected": ["어제 피아노를 쳤어요.", "어제 피아노를 연주했어요."],
+    "detailTag": "word_collocation",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 김치찌게를 좋아해요.",
+    "corrected": ["저는 김치찌개를 좋아해요."],
+    "detailTag": "spelling",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "저는 수영을 할수 있어요.",
+    "corrected": ["저는 수영을 할 수 있어요."],
+    "detailTag": "spacing",
+    "errorPattern": null
+  },
+  {
+    "text": "이것은 책이에요 제.",
+    "corrected": ["이것은 제 책이에요."],
+    "detailTag": "word_order",
+    "errorPattern": null
+  },
+  {
+    "text": "선생님께서 교실에 있어요.",
+    "corrected": ["선생님께서 교실에 계세요.", "선생님께서 교실에 계십니다."],
+    "detailTag": "honorific_subject",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "선생님, 안녕하세요. 이 문제를 모르겠어.",
+    "corrected": [
+      "선생님, 안녕하세요. 이 문제를 모르겠어요.",
+      "선생님, 안녕하세요. 이 문제를 모르겠습니다."
+    ],
+    "detailTag": "speech_level",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 배고픔을 느껴요.",
+    "corrected": ["저는 배가 고파요.", "저는 배고파요."],
+    "detailTag": "naturalness",
+    "errorPattern": null
+  },
+  {
+    "text": "밥 먹었어? 나는 아직 안 먹었어.",
+    "corrected": ["밥 먹었어? 나는 아직 안 먹었어."],
+    "detailTag": null,
+    "errorPattern": null
+  },
+  {
+    "text": "한국에 온 지 벌써 2년이 됐어요.",
+    "corrected": ["한국에 온 지 벌써 2년이 됐어요."],
+    "detailTag": null,
+    "errorPattern": null
+  },
+  {
+    "text": "가방 안에 지갑을 없어요.",
+    "corrected": ["가방 안에 지갑이 없어요."],
+    "detailTag": "particle_subject",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "동생는 대학생이에요.",
+    "corrected": ["동생은 대학생이에요."],
+    "detailTag": "particle_topic",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "저는 매일 한국어에 공부해요.",
+    "corrected": [
+      "저는 매일 한국어를 공부해요.",
+      "저는 매일 한국어 공부를 해요.",
+      "저는 매일 한국어 공부해요."
+    ],
+    "detailTag": "particle_object",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "친구를 선물을 줬어요.",
+    "corrected": ["친구에게 선물을 줬어요.", "친구한테 선물을 줬어요."],
+    "detailTag": "particle_location",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "시험은 월요일까지 금요일까지예요.",
+    "corrected": [
+      "시험은 월요일부터 금요일까지예요.",
+      "시험은 월요일에서 금요일까지예요."
+    ],
+    "detailTag": "particle_other",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 지난주에 부산에 가요. 바다가 정말 예뻤어요.",
+    "corrected": ["저는 지난주에 부산에 갔어요. 바다가 정말 예뻤어요."],
+    "detailTag": "ending_tense",
+    "errorPattern": "omission"
+  },
+  {
+    "text": "저는 지금 밥을 먹어 있어요.",
+    "corrected": ["저는 지금 밥을 먹고 있어요."],
+    "detailTag": "ending_connective",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "지금 몇 시입니다?",
+    "corrected": ["지금 몇 시입니까?", "지금 몇 시예요?"],
+    "detailTag": "ending_final",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 재미있은 영화를 좋아해요.",
+    "corrected": ["저는 재미있는 영화를 좋아해요."],
+    "detailTag": "ending_adnominal",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "저는 음악을 듣어요.",
+    "corrected": ["저는 음악을 들어요."],
+    "detailTag": "conjugation_form",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "커피 두 주세요.",
+    "corrected": [
+      "커피 두 잔 주세요.",
+      "커피 두 개 주세요.",
+      "커피 두 잔을 주세요."
+    ],
+    "detailTag": "word_meaning",
+    "errorPattern": "omission"
+  },
+  {
+    "text": "저는 매일 아침 샤워를 가져요.",
+    "corrected": ["저는 매일 아침 샤워를 해요.", "저는 매일 아침 샤워해요."],
+    "detailTag": "word_collocation",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "오늘은 웬지 기분이 좋아요.",
+    "corrected": ["오늘은 왠지 기분이 좋아요."],
+    "detailTag": "spelling",
+    "errorPattern": "misformation"
+  },
+  {
+    "text": "어제 친구 를 만났어요.",
+    "corrected": ["어제 친구를 만났어요."],
+    "detailTag": "spacing",
+    "errorPattern": null
+  },
+  {
+    "text": "저는 고기를 먹어요 안.",
+    "corrected": ["저는 고기를 안 먹어요.", "저는 고기를 먹지 않아요."],
+    "detailTag": "word_order",
+    "errorPattern": null
+  },
+  {
+    "text": "아버지께서 회사에 가요.",
+    "corrected": ["아버지께서 회사에 가세요.", "아버지께서 회사에 가십니다."],
+    "detailTag": "honorific_subject",
+    "errorPattern": "omission"
+  },
+  {
+    "text": "저는 어제 영화를 봤어요. 정말 재미있었다.",
+    "corrected": [
+      "저는 어제 영화를 봤어요. 정말 재미있었어요.",
+      "저는 어제 영화를 봤어요. 정말 재미있었습니다."
+    ],
+    "detailTag": "speech_level",
+    "errorPattern": "substitution"
+  },
+  {
+    "text": "저는 의사가 되는 것을 원해요.",
+    "corrected": ["저는 의사가 되고 싶어요."],
+    "detailTag": "naturalness",
+    "errorPattern": null
+  },
+  {
+    "text": "시간 있으면 같이 커피 마실래요?",
+    "corrected": ["시간 있으면 같이 커피 마실래요?"],
+    "detailTag": null,
+    "errorPattern": null
+  },
+  {
+    "text": "어머니께서 맛있는 음식을 만들어 주셨습니다.",
+    "corrected": ["어머니께서 맛있는 음식을 만들어 주셨습니다."],
+    "detailTag": null,
+    "errorPattern": null
+  }
+]

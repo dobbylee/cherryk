@@ -96,3 +96,10 @@ tasks.register<JavaExec>("generateSessionFixture") {
     mainClass.set("io.github.dobbylee.cherryk.SessionFixtureGenerator")
     args(layout.buildDirectory.file("session-fixtures/security-context-bed7bf3.bin").get().asFile.absolutePath)
 }
+
+// Billed provider calls happen only with --args="--execute". See CorrectionPromptComparison.
+tasks.register<JavaExec>("compareCorrectionPrompts") {
+    dependsOn(tasks.named("testClasses"))
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("io.github.dobbylee.cherryk.infrastructure.provider.openai.CorrectionPromptComparison")
+}
