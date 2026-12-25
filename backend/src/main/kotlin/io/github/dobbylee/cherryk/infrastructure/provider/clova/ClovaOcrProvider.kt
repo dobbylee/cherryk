@@ -4,6 +4,8 @@ import io.github.dobbylee.cherryk.application.ocr.OcrImage
 import io.github.dobbylee.cherryk.application.ocr.OcrProvider
 import io.github.dobbylee.cherryk.application.ocr.OcrProviderException
 import io.github.dobbylee.cherryk.application.ocr.OcrResult
+import io.github.dobbylee.cherryk.infrastructure.provider.ProviderCallMetrics
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.http.MediaType
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
@@ -22,9 +24,12 @@ class ClovaOcrProvider internal constructor(
     private val restClient: RestClient,
     private val properties: ClovaOcrProperties,
     private val clock: Clock,
+    meterRegistry: MeterRegistry,
     private val requestIdFactory: () -> UUID = UUID::randomUUID,
     private val retryWaiter: (Duration) -> Unit = ::waitBeforeRetry,
 ) : OcrProvider {
+    private val metrics = ProviderCallMetrics(meterRegistry, provider = "clova", operation = "ocr")
+
     override fun extract(image: OcrImage): OcrResult {
         val invokeUri = configuredInvokeUri()
         val requestId = requestIdFactory().toString()
@@ -43,7 +48,9 @@ class ClovaOcrProvider internal constructor(
 
         repeat(properties.maxAttempts) { attempt ->
             try {
-                return execute(invokeUri, request, requestId)
+                return metrics.record(
+                    outcomeOf = { (it as? OcrProviderException)?.code ?: "error" },
+                ) { execute(invokeUri, request, requestId) }
             } catch (exception: OcrProviderException) {
                 if (!exception.retryable || attempt == properties.maxAttempts - 1) {
                     throw exception

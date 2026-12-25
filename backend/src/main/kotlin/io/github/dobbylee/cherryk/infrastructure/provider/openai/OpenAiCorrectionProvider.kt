@@ -7,6 +7,7 @@ import io.github.dobbylee.cherryk.application.correction.CorrectionProviderInput
 import io.github.dobbylee.cherryk.application.correction.CorrectionResult
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.readValue
@@ -16,9 +17,16 @@ class OpenAiCorrectionProvider internal constructor(
     private val restClient: RestClient,
     private val properties: OpenAiCorrectionProperties,
     private val objectMapper: ObjectMapper,
+    meterRegistry: MeterRegistry,
     private val retryWaiter: (Duration) -> Unit = ::waitBeforeRetry,
 ) : CorrectionProvider {
-    private val transport = OpenAiResponsesTransport(restClient)
+    private val transport =
+        OpenAiResponsesTransport(
+            restClient = restClient,
+            model = properties.model,
+            operation = "correction",
+            meterRegistry = meterRegistry,
+        )
 
     override fun correct(input: CorrectionProviderInput): CorrectionResult {
         requireConfigured()

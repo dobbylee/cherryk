@@ -6,6 +6,7 @@ import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderInput
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.ObjectMapper
 import java.time.Duration
@@ -15,10 +16,17 @@ class OpenAiQuizDraftProvider internal constructor(
     private val restClient: RestClient,
     private val properties: OpenAiQuizDraftProperties,
     private val objectMapper: ObjectMapper,
+    meterRegistry: MeterRegistry,
     private val retryWaiter: (Duration) -> Unit = ::waitBeforeQuizRetry,
     private val randomIndex: (Int) -> Int = Random.Default::nextInt,
 ) : QuizDraftProvider {
-    private val transport = OpenAiResponsesTransport(restClient)
+    private val transport =
+        OpenAiResponsesTransport(
+            restClient = restClient,
+            model = properties.model,
+            operation = "quiz_draft",
+            meterRegistry = meterRegistry,
+        )
     private val responseMapper = OpenAiQuizDraftResponseMapper(objectMapper, randomIndex)
 
     override fun generate(input: QuizDraftProviderInput): List<QuizContent> {

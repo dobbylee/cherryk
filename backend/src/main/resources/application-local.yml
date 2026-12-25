@@ -19,6 +19,9 @@ server:
         secure: false
 
 cherryk:
+  metrics:
+    server:
+      address: 127.0.0.1
   security:
     admin-emails: ${ADMIN_EMAILS:local@cherryk.invalid}
     secure-cookies: false

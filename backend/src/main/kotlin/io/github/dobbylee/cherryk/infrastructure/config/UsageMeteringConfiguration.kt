@@ -1,15 +1,22 @@
 package io.github.dobbylee.cherryk.infrastructure.config
 
 import io.github.dobbylee.cherryk.application.usage.DailyUsageLimitPolicy
+import io.github.dobbylee.cherryk.application.usage.DailyUsageQuotaService
 import io.github.dobbylee.cherryk.application.usage.GlobalDailyUsageLimitPolicy
 import io.github.dobbylee.cherryk.application.usage.UsageFeature
+import io.github.dobbylee.cherryk.application.usage.UsageQuota
 import io.github.dobbylee.cherryk.application.usage.UsageRateLimitPolicy
 import io.github.dobbylee.cherryk.application.usage.UsageRateLimiter
+import io.github.dobbylee.cherryk.infrastructure.metrics.MeteredUsageQuota
+import io.github.dobbylee.cherryk.infrastructure.metrics.MeteredUsageRateLimiter
+import io.github.dobbylee.cherryk.infrastructure.metrics.UsageRejectionMetrics
 import io.github.dobbylee.cherryk.infrastructure.ratelimit.InMemoryUsageRateLimiter
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Primary
 import java.time.Clock
 
 @ConfigurationProperties("cherryk.usage")
@@ -56,5 +63,16 @@ class UsageMeteringConfiguration {
     fun usageRateLimiter(
         policy: UsageRateLimitPolicy,
         clock: Clock,
-    ): UsageRateLimiter = InMemoryUsageRateLimiter(policy, clock)
+        rejectionMetrics: UsageRejectionMetrics,
+    ): UsageRateLimiter = MeteredUsageRateLimiter(InMemoryUsageRateLimiter(policy, clock), rejectionMetrics)
+
+    @Bean
+    @Primary
+    fun meteredUsageQuota(
+        quotaService: DailyUsageQuotaService,
+        rejectionMetrics: UsageRejectionMetrics,
+    ): UsageQuota = MeteredUsageQuota(quotaService, rejectionMetrics)
+
+    @Bean
+    fun usageRejectionMetrics(meterRegistry: MeterRegistry) = UsageRejectionMetrics(meterRegistry)
 }

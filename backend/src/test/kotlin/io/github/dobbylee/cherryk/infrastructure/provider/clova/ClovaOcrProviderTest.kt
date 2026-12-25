@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.infrastructure.provider.clova
 import io.github.dobbylee.cherryk.application.ocr.OcrImage
 import io.github.dobbylee.cherryk.application.ocr.OcrImageFormat
 import io.github.dobbylee.cherryk.application.ocr.OcrProviderException
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpMethod
@@ -27,6 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class ClovaOcrProviderTest {
+    private val meterRegistry = SimpleMeterRegistry()
     private val requestId = UUID.fromString("10000000-0000-4000-8000-000000000001")
     private val clock = Clock.fixed(Instant.parse("2026-07-25T00:00:00Z"), ZoneOffset.UTC)
     private val retryWaits = mutableListOf<Duration>()
@@ -42,6 +44,7 @@ class ClovaOcrProviderTest {
                 restClient = builder.build(),
                 properties = properties(),
                 clock = clock,
+                meterRegistry = meterRegistry,
                 requestIdFactory = { requestId },
                 retryWaiter = retryWaits::add,
             )
@@ -120,6 +123,16 @@ class ClovaOcrProviderTest {
 
         assertEquals("안녕하세요", result.extractedText)
         assertEquals(listOf(Duration.ofMillis(200)), retryWaits)
+        listOf("request_failed", "success").forEach { outcome ->
+            assertEquals(
+                1,
+                meterRegistry
+                    .get("cherryk.provider.calls")
+                    .tags("provider", "clova", "operation", "ocr", "outcome", outcome)
+                    .timer()
+                    .count(),
+            )
+        }
         server.verify()
     }
 
@@ -259,6 +272,7 @@ class ClovaOcrProviderTest {
                 restClient = RestClient.create(),
                 properties = properties().copy(secret = ""),
                 clock = clock,
+                meterRegistry = meterRegistry,
             )
 
         val exception =
@@ -277,6 +291,7 @@ class ClovaOcrProviderTest {
                     restClient = RestClient.create(),
                     properties = properties().copy(invokeUrl = invokeUrl),
                     clock = clock,
+                    meterRegistry = meterRegistry,
                 )
 
             val exception =

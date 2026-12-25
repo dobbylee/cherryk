@@ -75,8 +75,8 @@ feature.
   `global_usage_counters` rows with SQL: the release of an in-flight request then
   fails and that user loses the unit for the day.
 - When the service-wide limit is reached the feature stays blocked for every user
-  until the next UTC day. Nothing alerts on it yet; the `503` responses are the only
-  signal until metrics and alerts ship.
+  until the next UTC day. `cherryk_usage_rejections_total` counts it (see "Metrics"),
+  but nothing collects or alerts on that counter yet.
 - If a release that includes V12 is rolled back and later redeployed, the previous
   image counted only per-user usage, so that UTC day's service-wide counter is too
   low until midnight UTC. It corrects itself the next day. To correct it sooner,
@@ -91,6 +91,48 @@ feature.
   ON CONFLICT (usage_date, feature)
   DO UPDATE SET units = EXCLUDED.units, updated_at = EXCLUDED.updated_at;
   ```
+
+## Metrics
+
+The backend serves Prometheus metrics at `/metrics` on a separate port, 9464 by
+default (`METRICS_SERVER_PORT`, `METRICS_SERVER_ADDRESS`). The endpoint has no
+authentication: it is private only because the port is not published, so just the
+Compose network and processes on the server itself can reach it. Never publish the port or add an Nginx
+route to it. The application port exposes `/actuator/health` and no metrics. The
+`local` profile binds to loopback.
+
+| Question                | Metric                                                                 |
+| ----------------------- | ---------------------------------------------------------------------- |
+| Response time, errors   | `http_server_requests_seconds` by `uri` template and `status`          |
+| Provider calls          | `cherryk_provider_calls_seconds` by `provider`, `operation`, `outcome` |
+| OpenAI cost             | `cherryk_provider_tokens_total` by `operation`, `model`, `type`        |
+| Rejected metered usage  | `cherryk_usage_rejections_total` by `feature`, `reason`                |
+| Database pool           | `hikaricp_connections_*`, especially `pending` and `timeout`           |
+| JVM and logged problems | `jvm_*`, `process_*`, `logback_events_total`                           |
+
+- Provider calls count every attempt, including retries. Token types do not overlap:
+  `input` excludes `cached_input`, and `output` includes reasoning tokens. Multiply
+  each by its current price; prices are not stored in the application. A call that
+  times out can be billed without its tokens being counted. CLOVA OCR has no token
+  usage, so use its call count.
+- `outcome="success"` means the provider answered with usable text. A correction
+  whose JSON is then rejected still shows as a failed `/api/v1/corrections` request.
+- Requests rejected by a security filter, such as a `401` without a session, have no
+  route yet and are grouped under `uri="UNKNOWN"`.
+- Counters restart from zero with the process. Nothing collects them yet, so there is
+  no history until a collector is chosen.
+- Tags must stay a small fixed set. Never tag user ids, emails, request or provider
+  text, or configured URLs.
+
+Read the current values on the server without publishing the port:
+
+```bash
+sudo docker exec cherryk-nginx wget -qO- http://backend:9464/metrics
+```
+
+After the first deployment that includes metrics, confirm from outside the server that
+`https://api.cherryk.kr/actuator/prometheus` answers `401` and that port 9464 does not
+connect.
 
 ## Local development
 

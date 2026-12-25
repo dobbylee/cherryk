@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.infrastructure.provider.openai
 
 import io.github.dobbylee.cherryk.application.correction.CorrectionProvider
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -70,7 +71,8 @@ class OpenAiCorrectionConfiguration {
         restClient: RestClient,
         properties: OpenAiCorrectionProperties,
         objectMapper: ObjectMapper,
-    ): CorrectionProvider = OpenAiCorrectionProvider(restClient, properties, objectMapper)
+        meterRegistry: MeterRegistry,
+    ): CorrectionProvider = OpenAiCorrectionProvider(restClient, properties, objectMapper, meterRegistry)
 }
 
 private val REASONING_EFFORTS = setOf("none", "low", "medium", "high", "xhigh", "max")

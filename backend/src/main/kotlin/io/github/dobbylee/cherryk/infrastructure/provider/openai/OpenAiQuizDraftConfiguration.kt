@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.infrastructure.provider.openai
 
 import io.github.dobbylee.cherryk.application.quiz.QuizDraftProvider
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -64,7 +65,8 @@ class OpenAiQuizDraftConfiguration {
         restClient: RestClient,
         properties: OpenAiQuizDraftProperties,
         objectMapper: ObjectMapper,
-    ): QuizDraftProvider = OpenAiQuizDraftProvider(restClient, properties, objectMapper)
+        meterRegistry: MeterRegistry,
+    ): QuizDraftProvider = OpenAiQuizDraftProvider(restClient, properties, objectMapper, meterRegistry)
 }
 
 private val QUIZ_REASONING_EFFORTS = setOf("none", "low", "medium", "high", "xhigh", "max")

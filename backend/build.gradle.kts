@@ -50,6 +50,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    implementation("io.micrometer:micrometer-registry-prometheus")
+    implementation("io.prometheus:prometheus-metrics-exporter-httpserver")
     implementation("com.drewnoakes:metadata-extractor:2.21.0")
     implementation("com.twelvemonkeys.imageio:imageio-webp:3.14.0")
     implementation("tools.jackson.module:jackson-module-kotlin")

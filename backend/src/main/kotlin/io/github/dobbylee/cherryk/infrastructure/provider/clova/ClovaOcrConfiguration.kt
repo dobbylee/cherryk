@@ -1,6 +1,7 @@
 package io.github.dobbylee.cherryk.infrastructure.provider.clova
 
 import io.github.dobbylee.cherryk.application.ocr.OcrProvider
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -60,5 +61,6 @@ class ClovaOcrConfiguration {
         restClient: RestClient,
         properties: ClovaOcrProperties,
         clock: Clock,
-    ): OcrProvider = ClovaOcrProvider(restClient, properties, clock)
+        meterRegistry: MeterRegistry,
+    ): OcrProvider = ClovaOcrProvider(restClient, properties, clock, meterRegistry)
 }

@@ -5,6 +5,7 @@ import io.github.dobbylee.cherryk.application.quiz.QuizDraftProviderInput
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -30,6 +31,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class OpenAiQuizDraftProviderTest {
+    private val meterRegistry = SimpleMeterRegistry()
     private val objectMapper = jacksonObjectMapper()
     private val retryWaits = mutableListOf<Duration>()
     private lateinit var server: MockRestServiceServer
@@ -44,6 +46,7 @@ class OpenAiQuizDraftProviderTest {
                 restClient = builder.build(),
                 properties = properties(reasoningEffort = "low"),
                 objectMapper = objectMapper,
+                meterRegistry = meterRegistry,
                 retryWaiter = retryWaits::add,
                 randomIndex = { 0 },
             )
@@ -132,6 +135,7 @@ class OpenAiQuizDraftProviderTest {
                     restClient = builder.build(),
                     properties = properties(),
                     objectMapper = objectMapper,
+                    meterRegistry = meterRegistry,
                     randomIndex = { 0 },
                 )
 
@@ -200,6 +204,7 @@ class OpenAiQuizDraftProviderTest {
                     restClient = builder.build(),
                     properties = properties(),
                     objectMapper = objectMapper,
+                    meterRegistry = meterRegistry,
                 )
 
             assertFailsWith<QuizDraftProviderException> {
@@ -344,6 +349,7 @@ class OpenAiQuizDraftProviderTest {
                     restClient = builder.build(),
                     properties = properties(),
                     objectMapper = objectMapper,
+                    meterRegistry = meterRegistry,
                     randomIndex = { 0 },
                 )
 
@@ -397,6 +403,7 @@ class OpenAiQuizDraftProviderTest {
                     restClient = builder.build(),
                     properties = properties(),
                     objectMapper = objectMapper,
+                    meterRegistry = meterRegistry,
                     randomIndex = { 0 },
                 )
 
@@ -489,6 +496,7 @@ class OpenAiQuizDraftProviderTest {
                     restClient = builder.build(),
                     properties = properties(),
                     objectMapper = objectMapper,
+                    meterRegistry = meterRegistry,
                     retryWaiter = waits::add,
                     randomIndex = { 0 },
                 )
@@ -540,6 +548,7 @@ class OpenAiQuizDraftProviderTest {
                         }.build(),
                 properties = properties(),
                 objectMapper = objectMapper,
+                meterRegistry = meterRegistry,
                 retryWaiter = attempts::add,
             )
 
@@ -569,6 +578,7 @@ class OpenAiQuizDraftProviderTest {
                     restClient = builder.build(),
                     properties = properties(maxAttempts = 1),
                     objectMapper = objectMapper,
+                    meterRegistry = meterRegistry,
                 )
 
             assertFailsWith<QuizDraftProviderException> {
@@ -589,6 +599,7 @@ class OpenAiQuizDraftProviderTest {
                 restClient = builder.build(),
                 properties = properties(apiKey = ""),
                 objectMapper = objectMapper,
+                meterRegistry = meterRegistry,
             )
 
         assertFailsWith<QuizDraftProviderException> {

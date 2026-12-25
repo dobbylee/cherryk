@@ -5,6 +5,7 @@ import io.github.dobbylee.cherryk.application.correction.CorrectionProviderInput
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.user.UserLevel
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -29,6 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class OpenAiCorrectionProviderTest {
+    private val meterRegistry = SimpleMeterRegistry()
     private val objectMapper = jacksonObjectMapper()
     private val retryWaits = mutableListOf<Duration>()
     private lateinit var server: MockRestServiceServer
@@ -43,6 +45,7 @@ class OpenAiCorrectionProviderTest {
                 restClient = builder.build(),
                 properties = properties(reasoningEffort = "low"),
                 objectMapper = objectMapper,
+                meterRegistry = meterRegistry,
                 retryWaiter = retryWaits::add,
             )
     }
@@ -221,6 +224,7 @@ class OpenAiCorrectionProviderTest {
                 restClient = RestClient.create(),
                 properties = properties(apiKey = ""),
                 objectMapper = objectMapper,
+                meterRegistry = meterRegistry,
             )
 
         val exception =
@@ -249,6 +253,75 @@ class OpenAiCorrectionProviderTest {
         maxAttempts = 2,
         retryDelay = Duration.ofMillis(200),
     )
+
+    @Test
+    fun `times every attempt and counts billed tokens even when the response is refused`() {
+        server.expect(requestTo(RESPONSES_URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE))
+        server
+            .expect(requestTo(RESPONSES_URL))
+            .andRespond(
+                withSuccess(
+                    """
+                    {
+                      "status": "completed",
+                      "output": [{"content": [{"type": "refusal", "refusal": "No."}]}],
+                      "usage": {
+                        "input_tokens": 100,
+                        "input_tokens_details": {"cached_tokens": 40},
+                        "output_tokens": 7
+                      }
+                    }
+                    """.trimIndent(),
+                    MediaType.APPLICATION_JSON,
+                ),
+            )
+
+        assertFailsWith<CorrectionProviderException> { provider.correct(input()) }
+
+        assertEquals(1, attempts("http_503"))
+        assertEquals(1, attempts("refusal"))
+        assertEquals(60.0, tokens("input"))
+        assertEquals(40.0, tokens("cached_input"))
+        assertEquals(7.0, tokens("output"))
+    }
+
+    @Test
+    fun `an unexpected usage shape does not fail a completed correction`() {
+        listOf(
+            "null",
+            "[]",
+            "\"n/a\"",
+            """{"input_tokens":"many","input_tokens_details":null}""",
+            """{"input_tokens":1,"input_tokens_details":{"cached_tokens":5},"output_tokens":-1}""",
+        ).forEach { usage ->
+            server.reset()
+            server
+                .expect(requestTo(RESPONSES_URL))
+                .andRespond(
+                    withSuccess(
+                        response(validOutput()).replaceFirst("{", """{"usage": $usage,"""),
+                        MediaType.APPLICATION_JSON,
+                    ),
+                )
+
+            assertEquals("저는 학교에 가요.", provider.correct(input()).correctedText)
+        }
+        assertEquals(5, attempts("success"))
+    }
+
+    private fun attempts(outcome: String): Long =
+        meterRegistry
+            .get("cherryk.provider.calls")
+            .tags("provider", "openai", "operation", "correction", "outcome", outcome)
+            .timer()
+            .count()
+
+    private fun tokens(type: String): Double =
+        meterRegistry
+            .get("cherryk.provider.tokens")
+            .tags("operation", "correction", "model", "test-model", "type", type)
+            .counter()
+            .count()
 
     private fun response(output: String): String =
         """
