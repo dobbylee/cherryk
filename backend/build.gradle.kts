@@ -52,6 +52,8 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("io.prometheus:prometheus-metrics-exporter-httpserver")
+    // Core SDK only: the Spring starter would collect request data by default.
+    implementation("io.sentry:sentry:8.69.1")
     implementation("com.drewnoakes:metadata-extractor:2.21.0")
     implementation("com.twelvemonkeys.imageio:imageio-webp:3.14.0")
     implementation("tools.jackson.module:jackson-module-kotlin")
@@ -82,6 +84,8 @@ sourceSets {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // A DSN exported in the developer's shell must not receive test failures.
+    environment("SENTRY_DSN", "")
 }
 
 tasks.register<JavaExec>("generateSessionFixture") {

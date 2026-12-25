@@ -83,6 +83,7 @@ class GenerateQuizDrafts(
                 throw AdminQuizApplicationException(
                     code = "invalid_ai_output",
                     message = "AI quiz draft output is invalid.",
+                    cause = exception,
                 )
             }
             throw exception

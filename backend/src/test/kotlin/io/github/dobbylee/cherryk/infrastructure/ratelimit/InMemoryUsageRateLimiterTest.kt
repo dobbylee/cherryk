@@ -3,12 +3,10 @@ package io.github.dobbylee.cherryk.infrastructure.ratelimit
 import io.github.dobbylee.cherryk.application.usage.UsageFeature
 import io.github.dobbylee.cherryk.application.usage.UsageRateLimitPolicy
 import io.github.dobbylee.cherryk.application.usage.UsageRateLimitedException
+import io.github.dobbylee.cherryk.support.MutableClock
 import org.junit.jupiter.api.Test
-import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.test.assertEquals
@@ -129,18 +127,4 @@ class InMemoryUsageRateLimiterTest {
             executor.shutdownNow()
         }
     }
-}
-
-private class MutableClock(
-    @Volatile private var now: Instant,
-) : Clock() {
-    fun advance(duration: Duration) {
-        now = now.plus(duration)
-    }
-
-    override fun getZone(): ZoneId = ZoneOffset.UTC
-
-    override fun withZone(zone: ZoneId): Clock = this
-
-    override fun instant(): Instant = now
 }

@@ -57,6 +57,11 @@ cherryk:
       # Reachable only inside the container network. Never publish or proxy it.
       address: ${METRICS_SERVER_ADDRESS:0.0.0.0}
       port: ${METRICS_SERVER_PORT:9464}
+  error-tracking:
+    # Blank disables error tracking. The deployed image sets the environment and release.
+    dsn: ${SENTRY_DSN:}
+    environment: ${SENTRY_ENVIRONMENT:}
+    release: ${SENTRY_RELEASE:}
   maintenance:
     mode: ${CHERRYK_MAINTENANCE_MODE:off}
     bypass-token: ${CHERRYK_MAINTENANCE_BYPASS_TOKEN:}

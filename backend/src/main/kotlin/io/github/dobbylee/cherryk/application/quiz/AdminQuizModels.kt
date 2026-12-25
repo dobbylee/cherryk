@@ -67,4 +67,5 @@ data class AdminQuizUpdate(
 class AdminQuizApplicationException(
     val code: String,
     message: String,
-) : RuntimeException(message)
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)

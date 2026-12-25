@@ -58,6 +58,8 @@ jobs:
             docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker build \
             --platform linux/arm64 \
+            --build-arg "SENTRY_RELEASE=${DEPLOY_SHA}" \
+            --build-arg SENTRY_ENVIRONMENT=production \
             --tag "${IMAGE_REPOSITORY}:${DEPLOY_SHA}" \
             backend
           docker push "${IMAGE_REPOSITORY}:${DEPLOY_SHA}"

@@ -482,6 +482,42 @@ active OCI database, Flyway, current backups, and public health. Keep using the
 OCI database and daily backups; legacy Neon credentials must never be reintroduced
 into the active backend environment.
 
+## Error tracking
+
+Unexpected failures go to Sentry in its EU region: exceptions behind `5xx` responses and
+uncaught thread exceptions from the backend, and uncaught browser, rendering, and proxy
+errors from the frontend. Each event is rebuilt from an allowlist: exception types, code
+locations, time, release, environment, route template, and, for the backend, method,
+status, and a fixed error code or, for the frontend, browser and OS version. Messages,
+real URLs, headers, bodies, and user data are never sent.
+
+- The same failure is sent once per hour and at most five different failures per hour,
+  counted per backend process, per frontend server process, and per page load. Sentry
+  therefore shows fewer occurrences than happened; read real volumes from "Metrics". A
+  report that fails to deliver is not repeated within that hour.
+- Not covered: a login start that Spring Security answers with `500` itself, `@Scheduled`
+  failures that Spring only logs, startup failures, and responses without an exception
+  such as maintenance `503`.
+- Without a DSN the backend does not start the SDK and the frontend build leaves it out.
+
+Enable it only after the Production `/privacy` page describes Sentry, and only for
+projects in the EU region with IP address storage turned off:
+
+1. Backend: add `SENTRY_DSN` to `/opt/cherryk/backend.env.production`, check that the
+   server Compose file passes that file to the container, and recreate only `backend`.
+   The log must show `Error tracking is enabled.`; `disabled: invalid configuration`
+   means the DSN is wrong. Do not add `SENTRY_RELEASE` or `SENTRY_ENVIRONMENT`: the
+   deployed image sets them, and even an empty value would override it.
+2. Frontend: set `NEXT_PUBLIC_SENTRY_DSN` for Production in Vercel, plus
+   `SENTRY_AUTH_TOKEN` (secret), `SENTRY_ORG`, and `SENTRY_PROJECT` for readable stack
+   traces. They are build-time values, so redeploy. A failed source map upload does not
+   stop a deployment, but failing to remove the public source maps does.
+3. Confirm that one backend, one browser, and one server-rendering error arrive with
+   readable stacks and without an IP address. Delivery from Vercel functions relies on
+   the host's request context and has only been tested locally.
+
+To turn it off, clear the variable and recreate the backend or redeploy the frontend.
+
 ## Uptime and backup alerts
 
 Two outside services watch Production, so an alert still arrives when the server is
