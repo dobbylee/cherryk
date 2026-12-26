@@ -43,6 +43,15 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function chooseLargePhoto() {
+  const photo = new File([new Uint8Array(4_000_001)], "writing.jpg", {
+    type: "image/jpeg",
+  });
+  fireEvent.change(screen.getByLabelText("Choose handwriting photo"), {
+    target: { files: [photo] },
+  });
+}
+
 describe("CorrectionPage request transitions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -56,7 +65,11 @@ describe("CorrectionPage request transitions", () => {
     });
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it("keeps a rejected correction retryable and renders the later success", async () => {
     mocks.submitCorrection
@@ -156,6 +169,47 @@ describe("CorrectionPage request transitions", () => {
       "value",
       originalText,
     );
+  });
+
+  it("does not upload a photo that stays too large", async () => {
+    render(<CorrectionPage />);
+    // jsdom cannot open images, as a browser cannot open some photo formats.
+    chooseLargePhoto();
+    expect(
+      await screen.findByText(/choose a JPEG, PNG, or WebP smaller than 4 MB/),
+    ).toBeTruthy();
+    expect(mocks.extractKoreanTextFromImage).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Choose handwriting photo")).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+
+  it("does not upload a photo after a logout while it was being prepared", async () => {
+    const opening = deferred<ImageBitmap>();
+    vi.stubGlobal("createImageBitmap", () => opening.promise);
+    render(<CorrectionPage />);
+    chooseLargePhoto();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Learner account menu" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
+
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    const encode = vi
+      .spyOn(HTMLCanvasElement.prototype, "toBlob")
+      .mockImplementation((callback) => callback(new Blob(["small"])));
+    await act(async () => {
+      opening.resolve({ width: 10, height: 10, close: vi.fn() } as ImageBitmap);
+      await opening.promise;
+    });
+    await waitFor(() => expect(encode).toHaveBeenCalled());
+    await act(async () => {});
+    expect(mocks.extractKoreanTextFromImage).not.toHaveBeenCalled();
   });
 
   it("explains service-wide capacity separately from the learner limit", async () => {

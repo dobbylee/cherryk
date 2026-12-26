@@ -15,6 +15,7 @@ import type {
   CorrectionInput,
   CorrectionResponse,
 } from "@/lib/contracts/correction";
+import { preparePhoto } from "@/lib/image/preparePhoto";
 import { describeRequestError } from "./usage-error-message";
 
 type FormStatus = "idle" | "loading";
@@ -120,7 +121,12 @@ export function useCorrectionWorkspace() {
     correctionRequestIdRef.current = requestId;
 
     try {
-      const response = await extractKoreanTextFromImage(image);
+      const photo = await preparePhoto(image);
+      // Do not spend an upload if the learner logged out meanwhile.
+      if (correctionRequestIdRef.current !== requestId) {
+        return;
+      }
+      const response = await extractKoreanTextFromImage(photo);
       if (correctionRequestIdRef.current === requestId) {
         setText(response.extractedText);
         setInputSource("image_ocr");

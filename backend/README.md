@@ -1056,8 +1056,8 @@ already be in Production. It signs everyone out once. One SHA goes through every
    deployment date. `/privacy` and `/terms` both show it, and a test fails until it is a date.
 2. Push that commit to `preview` and wait for its CI to succeed.
 3. Verify the same SHA in an on-demand full-stack Preview (see "Deployment topology"): a real
-   Google login, the cookies above through the Vercel rewrite, and an image upload near 5MB
-   with an expired access token.
+   Google login, the cookies above through the Vercel rewrite, and an image upload just under
+   4 MB with an expired access token.
 4. Add `CHERRYK_AUTH_KEYS` and check that the container receives it (see "Authentication
    keys"). The running image ignores it. Without it the new image does not start and the
    wrapper restores the old one.
