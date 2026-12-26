@@ -47,6 +47,7 @@ import java.sql.Connection
 import java.sql.SQLTransientConnectionException
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
@@ -304,9 +305,11 @@ class TokenAuthTestConfiguration {
     fun clientRegistrationRepository(google: FakeOidcProvider) =
         InMemoryClientRegistrationRepository(google.registration("google"))
 
+    // Linux reports nanoseconds and PostgreSQL keeps microseconds. This clock stands still, so
+    // rounding alone could otherwise put a sign-in before the account it created.
     @Bean
     @Primary
-    fun mutableClock() = MutableClock(Instant.now())
+    fun mutableClock() = MutableClock(Instant.now().truncatedTo(ChronoUnit.MICROS))
 
     @Bean
     @Primary
