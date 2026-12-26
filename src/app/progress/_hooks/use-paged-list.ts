@@ -6,12 +6,11 @@ import { invalidateLatestRequest, runLatestRequest } from "@/lib/latestRequest";
 
 type Page<T> = { items: T[]; nextCursor: string | null };
 
-/** fetchPage must keep its identity between renders. For opensLater see useSectionData. */
+/** fetchPage must keep its identity between renders. */
 export function usePagedList<T>(
   userId: string,
   { endSessionOn401, isStillSignedInAs }: AuthSession,
   fetchPage: (cursor: string | null) => Promise<Page<T>>,
-  { opensLater = false } = {},
 ) {
   const [page, setPage] = useState<Page<T> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -50,9 +49,9 @@ export function usePagedList<T>(
   );
 
   useEffect(() => {
-    void load(null, !opensLater);
+    void load(null, true);
     return () => invalidateLatestRequest(tracker);
-  }, [load, opensLater]);
+  }, [load]);
 
   /** Loads the next page, or the first one again after it failed. */
   function loadMore() {

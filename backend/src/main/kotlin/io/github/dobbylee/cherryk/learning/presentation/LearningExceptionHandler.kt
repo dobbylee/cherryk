@@ -17,10 +17,6 @@ class LearningExceptionHandler {
     fun invalidTimeZone() = ResponseEntity.badRequest()
         .body(apiError("invalid_request", "A supported IANA time zone is required."))
 
-    @ExceptionHandler(InvalidLearningProgressRequest::class)
-    fun invalidProgressRequest() = ResponseEntity.badRequest()
-        .body(apiError("invalid_request", "Learning progress request is invalid."))
-
     @ExceptionHandler(RuntimeException::class)
     fun unavailable() = ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
         .body(apiError("server_error", "Learning activity is unavailable."))

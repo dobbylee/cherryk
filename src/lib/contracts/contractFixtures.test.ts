@@ -1,6 +1,5 @@
 import {
   LearningCalendarResponseSchema,
-  LearningMistakesResponseSchema,
   LearningRhythmResponseSchema,
   LearningSkillsResponseSchema,
 } from "./learning";
@@ -34,7 +33,6 @@ import {
 describe("Spring migration API fixtures", () => {
   it.each([
     ["learningSkillsResponse", LearningSkillsResponseSchema],
-    ["learningMistakesResponse", LearningMistakesResponseSchema],
     ["learningCalendarResponse", LearningCalendarResponseSchema],
     ["correctionHistoryResponse", CorrectionHistoryResponseSchema],
     ["correctionDetailResponse", CorrectionDetailResponseSchema],

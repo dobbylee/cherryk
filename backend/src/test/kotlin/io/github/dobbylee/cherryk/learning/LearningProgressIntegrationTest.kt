@@ -10,7 +10,6 @@ import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import io.github.dobbylee.cherryk.domain.grammar.categoryOf
 import io.github.dobbylee.cherryk.domain.grammar.storedCategorySql
 import io.github.dobbylee.cherryk.learning.application.ActiveDay
-import io.github.dobbylee.cherryk.learning.application.LearnerMistake
 import io.github.dobbylee.cherryk.learning.application.LearningProgressHistory
 import io.github.dobbylee.cherryk.learning.application.LearningProgressService
 import io.github.dobbylee.cherryk.learning.domain.LearningSkill
@@ -25,7 +24,6 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Clock
 import java.time.Instant
@@ -33,7 +31,6 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -115,32 +112,11 @@ class LearningProgressIntegrationTest(
 
         assertEquals(1, skill(id, LearningCategory.POLITENESS_STYLE).evidenceCount)
         assertEquals(1, skill(id).correctCount)
-        assertEquals(1, service.mistakes(id, LearningCategory.POLITENESS_STYLE, null, 10).items.size)
         // A stored detail tag can put a row into another category than its tag would.
         val moved = learner()
         correct(moved, "2032-03-01T00:00:00Z", GrammarTag.MISSING_WORD, category = DetailTag.PARTICLE_OBJECT.category)
         assertEquals(1, skill(moved).evidenceCount)
         assertEquals(0, skill(moved, LearningCategory.WORD_CHOICE).evidenceCount)
-    }
-
-    @Test
-    fun `mistakes come newest first and paging neither skips nor repeats rows of the same time`() {
-        val id = learner()
-        correct(id, "2032-03-01T00:00:00Z", GrammarTag.PARTICLE_OBJECT)
-        repeat(3) { correct(id, "2032-03-02T00:00:00Z", GrammarTag.PARTICLE_OBJECT, GrammarTag.PARTICLE_TOPIC, GrammarTag.SPACING) }
-        correct(learner(), "2032-03-02T00:00:00Z", GrammarTag.PARTICLE_OBJECT)
-        val all = service.mistakes(id, PARTICLES, null, 50)
-        assertEquals(7, all.items.size)
-        assertNull(all.nextCursor)
-        assertEquals(all.items.sortedWith(compareByDescending(LearnerMistake::createdAt).thenByDescending(LearnerMistake::id)), all.items)
-
-        val paged =
-            generateSequence(service.mistakes(id, PARTICLES, null, 2)) { page ->
-                page.nextCursor?.let { service.mistakes(id, PARTICLES, it, 2) }
-            }.toList()
-
-        assertEquals(listOf(2, 2, 2, 1), paged.map { it.items.size })
-        assertEquals(all.items, paged.flatMap { it.items })
     }
 
     @Test
@@ -152,57 +128,43 @@ class LearningProgressIntegrationTest(
         activity(id, "2032-03-09T15:00:00Z", "2032-03-09")
         activity(id, "2032-03-08T20:00:00Z", null)
         activity(id, "2032-03-09T20:00:00Z", null)
-        activity(id, "2031-03-05T12:00:00Z", "2031-03-05")
-        activity(id, "2031-03-04T12:00:00Z", "2031-03-04")
+        activity(id, "2029-02-28T12:00:00Z", "2029-02-28")
         activity(learner(), "2032-03-09T15:00:00Z", "2032-03-07")
 
-        val year = yearAt(id, "2032-03-09T17:00:00Z")
+        val calendar = calendarAt(id, "2032-03-09T17:00:00Z")
 
-        assertEquals("America/Los_Angeles", year.timeZone)
-        assertEquals("2032-03-09", year.today.toString())
-        assertEquals("2031-03-05", year.from.toString())
+        assertEquals("America/Los_Angeles", calendar.timeZone)
+        assertEquals("2032-03-09", calendar.today.toString())
+        assertEquals("2029-02-28", calendar.from.toString())
         assertEquals(
-            listOf(day("2031-03-05", 1), day("2032-03-08", 1), day("2032-03-09", 2)),
-            year.activeDays,
+            listOf(day("2029-02-28", 1), day("2032-03-08", 1), day("2032-03-09", 2)),
+            calendar.activeDays,
         )
-        assertEquals(day("2032-03-10", 1), yearAt(id, "2032-03-10T17:00:00Z").activeDays.last())
+        assertEquals(day("2032-03-10", 1), calendarAt(id, "2032-03-10T17:00:00Z").activeDays.last())
     }
 
     @Test
-    fun `an empty calendar and an account without a time zone still have a period`() {
-        val year = yearAt(user(), "2032-03-09T17:00:00Z")
+    fun `an empty calendar starts today, also without a time zone`() {
+        val calendar = calendarAt(user(), "2032-03-09T17:00:00Z")
 
-        assertEquals("UTC", year.timeZone)
-        assertEquals(emptyList(), year.activeDays)
-        assertEquals("2032-03-09", year.today.toString())
+        assertEquals("UTC", calendar.timeZone)
+        assertEquals(emptyList(), calendar.activeDays)
+        assertEquals("2032-03-09", calendar.today.toString())
+        assertEquals(calendar.today, calendar.from)
     }
 
     @Test
-    fun `endpoints need a signed-in learner, valid values, and are never cached`() {
+    fun `endpoints need a signed-in learner and are never cached`() {
         val id = learner()
         correct(id, "2026-03-01T00:00:00Z", GrammarTag.PARTICLE_OBJECT)
         val login = signedIn(id)
-        listOf("skills", "calendar", "mistakes?category=particles").forEach { path ->
+        listOf("skills", "calendar").forEach { path ->
             mvc.perform(get("/api/v1/learning/$path")).andExpect(status().isUnauthorized)
             mvc
                 .perform(get("/api/v1/learning/$path").with(login))
                 .andExpect(status().isOk)
                 .andExpect(header().string("Cache-Control", "no-store"))
         }
-        listOf("", "?category=", "?category=spacing", "?category=particles&cursor=x", "?category=particles&limit=0")
-            .plus(listOf("?category=particles&limit=51", "?category=particles&limit=a"))
-            .forEach { query ->
-                mvc
-                    .perform(get("/api/v1/learning/mistakes$query").with(login))
-                    .andExpect(status().isBadRequest)
-                    .andExpect(jsonPath("$.error.code").value("invalid_request"))
-            }
-        mvc
-            .perform(get("/api/v1/learning/mistakes?category=particles").with(login))
-            .andExpect(jsonPath("$.items.length()").value(1))
-            .andExpect(jsonPath("$.items[0].explanationEn").value(null as Any?))
-            .andExpect(jsonPath("$.items[0].tag").doesNotExist())
-            .andExpect(jsonPath("$.items[0].detailTag").doesNotExist())
     }
 
     private fun skill(
@@ -210,10 +172,10 @@ class LearningProgressIntegrationTest(
         category: LearningCategory = PARTICLES,
     ) = service.skills(userId).single { it.category == category }
 
-    private fun yearAt(
+    private fun calendarAt(
         userId: Long,
         now: String,
-    ) = LearningProgressService(history, Clock.fixed(Instant.parse(now), ZoneOffset.UTC)).activityYear(userId)
+    ) = LearningProgressService(history, Clock.fixed(Instant.parse(now), ZoneOffset.UTC)).activityCalendar(userId)
 
     private fun day(
         date: String,

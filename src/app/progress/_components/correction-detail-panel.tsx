@@ -51,8 +51,8 @@ export function CorrectionDetailPanel({
   }
 
   return (
-    <div className="grid gap-4">
-      <dl className="grid gap-4 text-sm md:grid-cols-2">
+    <div className="grid gap-3">
+      <dl className="grid gap-3 text-sm md:grid-cols-2">
         <TextBlock label="Original" value={data.originalText} />
         <TextBlock label="Corrected" value={data.correctedText} />
         {data.explanationEn ? (
@@ -60,7 +60,7 @@ export function CorrectionDetailPanel({
         ) : null}
       </dl>
       {data.mistakes.length ? (
-        <ul aria-label="Mistakes" className="grid gap-3">
+        <ul aria-label="Mistakes" className="grid gap-2">
           {data.mistakes.map((mistake, index) => (
             <li key={index}>
               <MistakeNote
@@ -176,9 +176,9 @@ function DeleteCorrection({
 
 function TextBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-4">
-      <dt className="font-semibold">{label}</dt>
-      <dd className="mt-2 leading-7 break-words whitespace-pre-wrap text-[var(--foreground-soft)]">
+    <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-3">
+      <dt className="text-xs font-semibold text-[var(--muted)]">{label}</dt>
+      <dd className="mt-1 leading-6 break-words whitespace-pre-wrap text-[var(--foreground-soft)]">
         {value}
       </dd>
     </div>

@@ -3,9 +3,9 @@ import { PageSection } from "@/app/_components/page-section";
 import type { AuthSession } from "@/app/_hooks/use-auth-session";
 import { fetchCorrectionHistory } from "@/lib/api/corrections";
 import type { CorrectionSummary } from "@/lib/contracts/correction";
-import { formatDateTime } from "@/lib/formatTime";
+import { formatDate } from "@/lib/formatTime";
 import { LearningCategoryLabels } from "@/lib/learningCategoryLabels";
-import { countLabel } from "../_lib/activity-calendar";
+import { countLabel } from "../_lib/month-calendar";
 import { usePagedList } from "../_hooks/use-paged-list";
 import { CorrectionDetailPanel } from "./correction-detail-panel";
 import { LoadMore } from "./load-more";
@@ -37,18 +37,18 @@ export function HistorySection({
 
   return (
     <PageSection
-      description="Look back at what you wrote, or delete a correction you no longer want to keep."
       headingRef={headingRef}
       id="history-title"
+      isCompact
       title="Past corrections"
     >
       <div>
         <div aria-live="polite">
           {notice ? <p className="status-success mb-4">{notice}</p> : null}
         </div>
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           {list.items?.length ? (
-            <ul className="grid divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+            <ul className="grid divide-y divide-[var(--line)]">
               {list.items.map((item) => (
                 <HistoryRow
                   isDeleting={isDeleting}
@@ -108,17 +108,17 @@ function HistoryRow({
   const previewId = `${panelId}-preview`;
 
   return (
-    <li className="p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <li className="py-2.5 first:pt-0">
+      <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p
-            className="line-clamp-2 text-sm font-bold break-words"
+            className="line-clamp-1 text-sm font-bold break-words"
             id={previewId}
           >
             {item.preview}
           </p>
-          <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
-            {formatDateTime(item.createdAt)} ·{" "}
+          <p className="mt-0.5 text-xs leading-5 text-[var(--muted)]">
+            {formatDate(item.createdAt)} ·{" "}
             {item.inputType === "image_ocr" ? "Photo · " : ""}
             {item.mistakeCount
               ? countLabel(item.mistakeCount, "mistake", "mistakes")
@@ -132,7 +132,7 @@ function HistoryRow({
           aria-controls={isOpen ? panelId : undefined}
           aria-describedby={previewId}
           aria-expanded={isOpen}
-          className="button-secondary shrink-0"
+          className="button-secondary min-h-10! shrink-0 px-3! py-1!"
           disabled={isDeleting}
           onClick={onToggle}
           type="button"
@@ -141,7 +141,7 @@ function HistoryRow({
         </button>
       </div>
       {isOpen ? (
-        <div className="mt-4" id={panelId}>
+        <div className="mt-3" id={panelId}>
           <CorrectionDetailPanel
             correctionId={item.correctionId}
             onBusyChange={onBusyChange}

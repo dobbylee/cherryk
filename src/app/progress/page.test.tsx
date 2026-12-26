@@ -22,8 +22,7 @@ vi.mock("next/navigation", () => {
 const ME = "GET /api/v1/auth/me";
 const SKILLS = "GET /api/v1/learning/skills";
 const CALENDAR = "GET /api/v1/learning/calendar";
-const MISTAKES = "GET /api/v1/learning/mistakes?category=particles";
-const HISTORY = "GET /api/v1/corrections";
+const HISTORY = "GET /api/v1/corrections?limit=10";
 const DETAIL = "GET /api/v1/corrections/2001";
 const DELETE = "DELETE /api/v1/corrections/2001";
 
@@ -64,7 +63,6 @@ describe("ProgressPage", () => {
       [ME]: json(signedIn),
       [SKILLS]: json(fixtures.learningSkillsResponse),
       [CALENDAR]: json(fixtures.learningCalendarResponse),
-      [MISTAKES]: json(fixtures.learningMistakesResponse),
       [HISTORY]: json(fixtures.correctionHistoryResponse),
       [DETAIL]: json(fixtures.correctionDetailResponse),
       [DELETE]: () => new Response(null, { status: 204 }),
@@ -82,74 +80,108 @@ describe("ProgressPage", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows every area with its state in words", async () => {
+  it("shows every area on the map and with its numbers in the list", async () => {
     await openProgress();
+    const map = screen.getByRole("img", {
+      name: /correct results in each area/,
+    });
 
-    expect(
-      screen.getByText("2 of 3 correct · Mistakes in 1 correction"),
-    ).toBeTruthy();
-    expect(screen.getAllByText("Not enough data yet")).toHaveLength(5);
+    expect(within(map).getByText("67%")).toBeTruthy();
+    // Areas without enough results are not drawn as 0%.
+    expect(within(map).getAllByText("–")).toHaveLength(5);
+    expect(map.querySelectorAll("circle")).toHaveLength(1);
+    expect(screen.getByText("Improving").parentElement?.textContent).toBe(
+      "Improving · 2 of 3",
+    );
+    expect(screen.getAllByText("Not enough data")).toHaveLength(5);
     expect(screen.getByText(/isn’t counted/)).toBeTruthy();
-    // Areas without a mistake have nothing to open.
-    expect(screen.getAllByRole("button", { name: /mistakes in/ })).toHaveLength(
-      1,
+  });
+
+  it("shows the current month with its learning days and both totals", async () => {
+    await openProgress();
+    const table = screen.getByRole("table", {
+      name: "Learning days in December 2026",
+    });
+
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(7);
+    expect(within(table).getAllByText(/^\d+$/)).toHaveLength(31);
+    expect(within(table).getByTitle("3 activities").textContent).toBe(
+      "26, 3 activities",
+    );
+    expect(within(table).getByTitle("1 activity").textContent).toBe(
+      "24, 1 activity",
+    );
+    expect(within(table).getByText("26").getAttribute("aria-current")).toBe(
+      "date",
+    );
+    expect(screen.getAllByRole("definition").map((e) => e.textContent)).toEqual(
+      ["2 days4 activities", "2 days4 activities"],
     );
   });
 
-  it("opens the mistakes of an area page by page and tolerates missing parts", async () => {
-    const cursor = fixtures.learningMistakesResponse.nextCursor;
-    answers[`${MISTAKES}&cursor=${cursor}`] = json({
-      items: [
-        {
-          ...fixtures.learningMistakesResponse.items[0],
-          mistakeId: "6999",
-          explanationEn: "An older explanation.",
-        },
-      ],
-      nextCursor: null,
-    });
+  it("moves to any month since the first learning day, by month and by year", async () => {
     await openProgress();
-    const toggle = button("See mistakes in Particles");
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const month = screen.getByLabelText<HTMLSelectElement>("Month");
+    const year = screen.getByLabelText<HTMLSelectElement>("Year");
+    const choose = (select: HTMLSelectElement, value: string) =>
+      fireEvent.change(select, { target: { value } });
+    const caption = () => screen.getByRole("table").querySelector("caption");
+    press("Next month");
+    expect(caption()?.textContent).toBe("Learning days in December 2026");
 
-    fireEvent.click(toggle);
-    expect(await screen.findByText(/happens at school/)).toBeTruthy();
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(
-      screen.getByText("No details were saved for this one."),
-    ).toBeTruthy();
-    const more = button("Show more mistakes");
-    more.focus();
-    fireEvent.click(more);
-    fireEvent.click(more);
-    expect(document.activeElement).toBe(more);
-
-    expect(await screen.findByText("An older explanation.")).toBeTruthy();
-    expect(screen.getByText(/happens at school/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Show more/ })).toBeNull();
-    expect(count(`${MISTAKES}&cursor=${cursor}`)).toBe(1);
-    fireEvent.click(toggle);
-    expect(screen.queryByText(/happens at school/)).toBeNull();
+    choose(month, "03");
+    expect(caption()?.textContent).toBe("Learning days in March 2026");
+    expect(screen.getAllByRole("definition").map((e) => e.textContent)).toEqual(
+      ["0 days0 activities", "2 days4 activities"],
+    );
+    // March 2025 is before the first learning day.
+    choose(year, "2025");
+    expect(caption()?.textContent).toBe("Learning days in November 2025");
+    expect([...month.options].map(({ text }) => text)).toEqual([
+      "November",
+      "December",
+    ]);
+    expect(screen.getByTitle("2 activities").textContent).toMatch(/^3,/);
+    press("Previous month");
+    expect(caption()?.textContent).toBe("Learning days in November 2025");
+    press("Next month");
+    press("Next month");
+    expect(caption()?.textContent).toBe("Learning days in January 2026");
+    expect(screen.getByText("January 2026")).toBeTruthy();
+    expect(count(CALENDAR)).toBe(1);
   });
 
-  it("names every day of the calendar and adds up the month and the year", async () => {
+  it("moves to the first month that is left after a deletion", async () => {
     await openProgress();
-    const table = screen.getByRole("table");
+    fireEvent.change(screen.getByLabelText("Year"), {
+      target: { value: "2025" },
+    });
+    answers[CALENDAR] = json({
+      ...fixtures.learningCalendarResponse,
+      from: "2026-12-24",
+      days: fixtures.learningCalendarResponse.days.slice(1),
+    });
+    await openDetail();
+    press("Delete correction");
+    press("Yes, delete it");
 
-    expect(within(table).getByText("Dec 26, 2026: 3 activities")).toBeTruthy();
-    expect(within(table).getByText("Dec 24, 2026: 1 activity")).toBeTruthy();
-    expect(within(table).getByText("Dec 25, 2026: no activity")).toBeTruthy();
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(7);
-    for (const period of ["December 2026", "All of 2026"]) {
-      expect(screen.getByText(period).nextElementSibling?.textContent).toBe(
-        "2 learning days4 activities",
-      );
-    }
+    expect(
+      await screen.findByRole("table", {
+        name: "Learning days in December 2026",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText<HTMLSelectElement>("Year").options,
+    ).toHaveLength(1);
   });
 
   it.each([
     [SKILLS, /couldn’t load your strengths/, "Improving"],
-    [CALENDAR, /couldn’t load your learning calendar/, "December 2026"],
+    [
+      CALENDAR,
+      /couldn’t load your learning calendar/,
+      "Your time zone: Asia/Seoul",
+    ],
     [HISTORY, /couldn’t load your corrections/, correction.preview],
   ])(
     "shows a failure of %s only in its section and loads it again",
@@ -176,9 +208,44 @@ describe("ProgressPage", () => {
     expect(await screen.findByText(/No corrections yet/)).toBeTruthy();
   });
 
+  it("asks for the next page once and keeps the focus meanwhile", async () => {
+    answers[HISTORY] = json({ items: [correction], nextCursor: "next" });
+    const next = `${HISTORY}&cursor=next`;
+    answers[next] = json({
+      items: [{ ...correction, correctionId: "1999", preview: "더 오래된 글" }],
+      nextCursor: null,
+    });
+    await openProgress();
+    const more = button("Show more corrections");
+    more.focus();
+    fireEvent.click(more);
+    fireEvent.click(more);
+
+    expect(document.activeElement).toBe(more);
+    expect(await screen.findByText("더 오래된 글")).toBeTruthy();
+    expect(screen.getByText(correction.preview)).toBeTruthy();
+    expect(count(next)).toBe(1);
+  });
+
+  it("says so when an older mistake has no details", async () => {
+    const detail = fixtures.correctionDetailResponse;
+    answers[DETAIL] = json({
+      ...detail,
+      mistakes: [
+        { ...detail.mistakes[0], originalPart: null, correctedPart: null },
+      ],
+    });
+    await openProgress();
+    await openDetail();
+
+    expect(
+      screen.getByText("No details were saved for this one."),
+    ).toBeTruthy();
+  });
+
   it("keeps the loaded corrections when the next page fails", async () => {
     answers[HISTORY] = json({ items: [correction], nextCursor: "next" });
-    const next = `${HISTORY}?cursor=next`;
+    const next = `${HISTORY}&cursor=next`;
     answers[next] = failure(500);
     await openProgress();
 
@@ -278,24 +345,18 @@ describe("ProgressPage", () => {
     press("Show more corrections");
 
     expect(await screen.findByText(/different account/)).toBeTruthy();
-    expect(count(`${HISTORY}?cursor=next`)).toBe(0);
+    expect(count(`${HISTORY}&cursor=next`)).toBe(0);
     expect(screen.queryByText(correction.preview)).toBeNull();
   });
 
-  it.each([
-    ["See mistakes in Particles", MISTAKES],
-    ["View", DETAIL],
-  ])(
-    "asks for nothing on %s when another account is signed in now",
-    async (name, route) => {
-      await openProgress();
-      answers[ME] = json(otherUser);
-      press(name);
+  it("asks for no correction when another account is signed in now", async () => {
+    await openProgress();
+    answers[ME] = json(otherUser);
+    press("View");
 
-      expect(await screen.findByText(/different account/)).toBeTruthy();
-      expect(count(route)).toBe(0);
-    },
-  );
+    expect(await screen.findByText(/different account/)).toBeTruthy();
+    expect(count(DETAIL)).toBe(0);
+  });
 
   it("removes a correction that was deleted elsewhere when it is opened", async () => {
     answers[DETAIL] = failure(404, "correction_not_found");
@@ -337,28 +398,6 @@ describe("ProgressPage", () => {
     finish(failure(500)());
     expect(await screen.findByText(/couldn’t confirm/)).toBeTruthy();
     expect((button("Close") as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it("loads open mistakes again after a deletion even if their number is the same", async () => {
-    await openProgress();
-    press("See mistakes in Particles");
-    await screen.findByText(/happens at school/);
-    await openDetail();
-    const [particles, ...others] = fixtures.learningSkillsResponse.skills;
-    answers[SKILLS] = json({
-      skills: [
-        { ...particles, lastEvidenceAt: "2026-12-26T09:00:00Z" },
-        ...others,
-      ],
-    });
-    answers[MISTAKES] = json({ items: [], nextCursor: null });
-    press("Delete correction");
-    press("Yes, delete it");
-
-    await waitFor(() => expect(count(MISTAKES)).toBe(2));
-    await waitFor(() =>
-      expect(screen.queryByText(/happens at school/)).toBeNull(),
-    );
   });
 
   it("goes home when the session has ended", async () => {

@@ -1,9 +1,6 @@
 package io.github.dobbylee.cherryk.learning.application
 
-import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
 import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
-import io.github.dobbylee.cherryk.domain.paging.CreatedAtCursor
-import io.github.dobbylee.cherryk.domain.paging.CursorPage
 import io.github.dobbylee.cherryk.learning.domain.LearningSkill
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -11,24 +8,14 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 
-data class LearnerMistake(
-    val id: Long,
-    val correctionId: Long,
-    val category: LearningCategory,
-    val originalPart: String?,
-    val correctedPart: String?,
-    val explanationEn: String?,
-    val severity: MistakeSeverity,
-    val createdAt: Instant,
-)
-
 data class ActiveDay(
     val date: LocalDate,
     val activityCount: Int,
 )
 
-data class ActivityYear(
+data class ActivityCalendar(
     val timeZone: String,
+    /** The first active day, or today without any. */
     val from: LocalDate,
     val today: LocalDate,
     val activeDays: List<ActiveDay>,
@@ -39,19 +26,11 @@ interface LearningProgressHistory {
     /** Only categories with evidence. */
     fun skills(userId: Long): List<LearningSkill>
 
-    fun mistakes(
-        userId: Long,
-        category: LearningCategory,
-        after: CreatedAtCursor?,
-        limit: Int,
-    ): List<LearnerMistake>
-
-    /** The last [days] local dates of the learner, today included. */
+    /** All active local dates of the learner until today. */
     fun activity(
         userId: Long,
-        days: Int,
         now: Instant,
-    ): ActivityYear
+    ): ActivityCalendar
 }
 
 @Service
@@ -65,18 +44,5 @@ class LearningProgressService(
         return LearningCategory.entries.map { found[it] ?: LearningSkill(it) }
     }
 
-    fun mistakes(
-        userId: Long,
-        category: LearningCategory,
-        after: CreatedAtCursor?,
-        limit: Int,
-    ): CursorPage<LearnerMistake> =
-        CursorPage.of(limit, { CreatedAtCursor(it.createdAt, it.id) }) { history.mistakes(userId, category, after, it) }
-
-    fun activityYear(userId: Long): ActivityYear = history.activity(userId, CALENDAR_DAYS, clock.instant())
-
-    private companion object {
-        /** 53 full weeks, so that a year fits whatever weekday today is. */
-        const val CALENDAR_DAYS = 371
-    }
+    fun activityCalendar(userId: Long): ActivityCalendar = history.activity(userId, clock.instant())
 }

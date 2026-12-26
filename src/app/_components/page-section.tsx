@@ -5,18 +5,22 @@ export function PageSection({
   description,
   headingRef,
   id,
+  isCompact = false,
   title,
 }: {
   children: ReactNode;
-  description: ReactNode;
+  description?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
   id: string;
+  isCompact?: boolean;
   title: string;
 }) {
   return (
     <section
       aria-labelledby={id}
-      className="surface-card grid gap-5 p-5 sm:p-7"
+      className={`surface-card min-w-0 ${
+        isCompact ? "flex flex-col gap-3 p-4 sm:p-5" : "grid gap-5 p-5 sm:p-7"
+      }`}
     >
       <div>
         <h2
@@ -27,9 +31,15 @@ export function PageSection({
         >
           {title}
         </h2>
-        <p className="mt-1 text-sm leading-6 text-[var(--muted)]">
-          {description}
-        </p>
+        {description ? (
+          <p
+            className={`mt-1 text-[var(--muted)] ${
+              isCompact ? "text-xs leading-5" : "text-sm leading-6"
+            }`}
+          >
+            {description}
+          </p>
+        ) : null}
       </div>
       {children}
     </section>

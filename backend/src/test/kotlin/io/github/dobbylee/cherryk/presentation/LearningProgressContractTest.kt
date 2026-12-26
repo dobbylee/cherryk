@@ -6,14 +6,11 @@ import io.github.dobbylee.cherryk.application.correction.SavedMistake
 import io.github.dobbylee.cherryk.domain.correction.CorrectionInputType
 import io.github.dobbylee.cherryk.domain.correction.MistakeSeverity
 import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
-import io.github.dobbylee.cherryk.domain.paging.CreatedAtCursor
 import io.github.dobbylee.cherryk.domain.paging.CursorPage
 import io.github.dobbylee.cherryk.learning.application.ActiveDay
-import io.github.dobbylee.cherryk.learning.application.ActivityYear
-import io.github.dobbylee.cherryk.learning.application.LearnerMistake
+import io.github.dobbylee.cherryk.learning.application.ActivityCalendar
 import io.github.dobbylee.cherryk.learning.domain.LearningSkill
 import io.github.dobbylee.cherryk.learning.presentation.LearningCalendarResponse
-import io.github.dobbylee.cherryk.learning.presentation.LearningMistakesResponse
 import io.github.dobbylee.cherryk.learning.presentation.LearningSkillsResponse
 import io.github.dobbylee.cherryk.presentation.correction.CorrectionDetailResponse
 import io.github.dobbylee.cherryk.presentation.correction.CorrectionHistoryResponse
@@ -32,7 +29,6 @@ class LearningProgressContractTest {
 
     @Test
     fun `responses match the shared TypeScript contract fixtures`() {
-        val older = Instant.parse("2026-12-25T08:43:51Z")
         val particles = LearningCategory.PARTICLES
         assertMatches(
             "learningSkillsResponse",
@@ -41,28 +37,17 @@ class LearningProgressContractTest {
             ),
         )
         assertMatches(
-            "learningMistakesResponse",
-            LearningMistakesResponse.from(
-                CursorPage(
-                    listOf(
-                        LearnerMistake(
-                            7002, 2001, particles, "학교에", "학교에서",
-                            "The action 공부했어요 happens at school.", MistakeSeverity.MINOR, at,
-                        ),
-                        LearnerMistake(7001, 2000, particles, null, null, null, MistakeSeverity.MAJOR, older),
-                    ),
-                    CreatedAtCursor(older, 7001),
-                ),
-            ),
-        )
-        assertMatches(
             "learningCalendarResponse",
             LearningCalendarResponse.from(
-                ActivityYear(
+                ActivityCalendar(
                     "Asia/Seoul",
-                    LocalDate.parse("2025-12-21"),
+                    LocalDate.parse("2025-11-03"),
                     LocalDate.parse("2026-12-26"),
-                    listOf(ActiveDay(LocalDate.parse("2026-12-24"), 1), ActiveDay(LocalDate.parse("2026-12-26"), 3)),
+                    listOf(
+                        ActiveDay(LocalDate.parse("2025-11-03"), 2),
+                        ActiveDay(LocalDate.parse("2026-12-24"), 1),
+                        ActiveDay(LocalDate.parse("2026-12-26"), 3),
+                    ),
                 ),
             ),
         )

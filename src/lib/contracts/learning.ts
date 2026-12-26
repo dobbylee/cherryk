@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { EntityIdSchema } from "./common";
 import {
   LearningCategories,
   LearningCategorySchema,
@@ -62,24 +61,10 @@ export const LearningSkillsResponseSchema = z.object({
     ),
 });
 
-export const LearningMistakesResponseSchema = z.object({
-  items: z.array(
-    z.object({
-      mistakeId: EntityIdSchema,
-      correctionId: EntityIdSchema,
-      category: LearningCategorySchema,
-      // Older rows can lack these three.
-      originalPart: z.string().nullable(),
-      correctedPart: z.string().nullable(),
-      explanationEn: z.string().nullable(),
-      severity: z.enum(["minor", "major"]),
-      createdAt: z.iso.datetime(),
-    }),
-  ),
-  nextCursor: z.string().min(1).nullable(),
-});
-
-/** Only days with activity. The dates are those of the account's time zone. */
+/**
+ * Every day with activity, in the time zone of the account. from is the first one, or
+ * today without any. A backend older than this sends the last 371 days instead.
+ */
 export const LearningCalendarResponseSchema = z.object({
   timeZone: z.string().min(1),
   from: z.iso.date(),
@@ -93,9 +78,6 @@ export type SkillState = z.infer<typeof SkillStateSchema>;
 export type LearningSkill = z.infer<
   typeof LearningSkillsResponseSchema
 >["skills"][number];
-export type LearningMistake = z.infer<
-  typeof LearningMistakesResponseSchema
->["items"][number];
 export type LearningCalendarResponse = z.infer<
   typeof LearningCalendarResponseSchema
 >;

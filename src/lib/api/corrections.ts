@@ -14,9 +14,10 @@ export function submitCorrection(input: CorrectionInput) {
 }
 
 export function fetchCorrectionHistory(cursor: string | null) {
-  const query = cursor ? `?${new URLSearchParams({ cursor })}` : "";
+  const query = new URLSearchParams({ limit: "10" });
+  if (cursor) query.set("cursor", cursor);
   return fetchJson(
-    `/api/v1/corrections${query}`,
+    `/api/v1/corrections?${query}`,
     CorrectionHistoryResponseSchema,
     { cache: "no-store" },
   );

@@ -29,17 +29,14 @@ export function ProgressContent({
 
   return (
     <main className="app-shell">
-      <div className="app-container flex max-w-5xl flex-col gap-5 sm:gap-6">
+      <div className="app-container flex max-w-5xl flex-col gap-4">
         <AppHeader
           authBusy={session.status === "loading"}
           onLogout={onLogout}
           user={user}
         />
 
-        <div className="pt-1">
-          <p className="section-eyebrow">Your learning</p>
-          <h1 className="page-title mt-2">Progress</h1>
-        </div>
+        <h1 className="text-2xl font-bold tracking-[-0.03em]">Progress</h1>
 
         {session.message ? (
           <SessionMessage
@@ -48,8 +45,10 @@ export function ProgressContent({
           />
         ) : null}
 
-        <SkillsSection session={session} skills={skills} userId={user.id} />
-        <CalendarSection calendar={calendar} />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <SkillsSection skills={skills} />
+          <CalendarSection calendar={calendar} />
+        </div>
         <HistorySection
           onDeleted={handleCorrectionDeleted}
           session={session}

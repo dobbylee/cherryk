@@ -12,20 +12,20 @@ export function MistakeNote({
   mistake: Mistake;
 }) {
   return (
-    <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-4">
+    <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-soft)] p-3">
       <p className="text-xs font-semibold text-[var(--muted)]">{caption}</p>
       {originalPart || correctedPart ? (
-        <dl className="mt-2 grid gap-1 text-sm font-medium">
+        <dl className="mt-1 grid gap-0.5 text-sm font-medium">
           <Part label="You wrote" value={originalPart} />
           <Part label="Better" value={correctedPart} />
         </dl>
       ) : explanationEn ? null : (
-        <p className="mt-2 text-sm text-[var(--muted)]">
+        <p className="mt-1 text-sm text-[var(--muted)]">
           No details were saved for this one.
         </p>
       )}
       {explanationEn ? (
-        <p className="mt-2 text-sm leading-6 break-words text-[var(--muted)]">
+        <p className="mt-1 text-sm leading-6 break-words text-[var(--muted)]">
           {explanationEn}
         </p>
       ) : null}
