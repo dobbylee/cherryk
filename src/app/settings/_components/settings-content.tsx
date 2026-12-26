@@ -9,7 +9,7 @@ import { useAccountSettings } from "../_hooks/use-account-settings";
 import { AccountSections } from "./account-sections";
 import { DeleteAccountSection } from "./delete-account-section";
 import { DevicesSection } from "./devices-section";
-import { SettingsSection } from "./settings-section";
+import { PageSection } from "@/app/_components/page-section";
 
 /** Mount with the user id as key: nothing here may carry over to another account. */
 export function SettingsContent({
@@ -46,7 +46,7 @@ export function SettingsContent({
 
         <AccountSections settings={settings} />
         <DevicesSection session={session} userId={user.id} />
-        <SettingsSection
+        <PageSection
           description="Get a JSON file with your account, corrections, quiz answers, and sign-in records."
           id="download-title"
           title="Download your data"
@@ -57,7 +57,7 @@ export function SettingsContent({
             session={session}
             userId={user.id}
           />
-        </SettingsSection>
+        </PageSection>
         <DeleteAccountSection
           accountName={
             settings.account?.email ?? user.displayName ?? "Unnamed account"

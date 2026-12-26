@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import type { AuthSession } from "@/app/_hooks/use-auth-session";
-import { formatDate, formatDateTime } from "../_lib/format-time";
+import { formatDate, formatDateTime } from "@/lib/formatTime";
 import {
   useSignedInDevices,
   type SignedInDevice,
@@ -8,8 +8,8 @@ import {
 import {
   SectionError,
   SectionLoading,
-  SettingsSection,
-} from "./settings-section";
+  PageSection,
+} from "@/app/_components/page-section";
 
 export function DevicesSection({
   session,
@@ -30,7 +30,7 @@ export function DevicesSection({
   }
 
   return (
-    <SettingsSection
+    <PageSection
       description="Sign out a device you no longer use or don’t recognize. It loses access right away."
       headingRef={headingRef}
       id="devices-title"
@@ -99,6 +99,6 @@ export function DevicesSection({
           <SectionLoading message="Loading your devices..." />
         )}
       </div>
-    </SettingsSection>
+    </PageSection>
   );
 }

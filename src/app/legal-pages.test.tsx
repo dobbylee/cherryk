@@ -28,6 +28,10 @@ describe("legal pages and footer", () => {
     expect(markup).toContain("does not persist the original image");
     expect(markup).toContain("NAVER Cloud CLOVA OCR");
     expect(markup).toContain("the time zone you had chosen");
+    expect(markup).toContain(
+      "A correction you delete in Progress is removed right away.",
+    );
+    expect(markup).toContain("its learning activity right away");
     expect(markup).not.toContain("browser’s time zone");
     expect(markup).toContain("Korea region");
     expect(markup).toContain("Oracle Corporation · Chuncheon, South Korea");
@@ -112,7 +116,7 @@ describe("legal pages and footer", () => {
     expect(privacy).toContain("You can delete your account in Settings");
     expect(privacy).toContain("deleted data can remain in backups until then");
     expect(privacy).toContain(
-      "an account deleted after that backup was made could reappear",
+      "an account or correction deleted after that backup was made could reappear",
     );
     expect(privacy).toContain("about 24 hours after your last activity");
     expect(terms).toContain("about 24 hours after your last activity");

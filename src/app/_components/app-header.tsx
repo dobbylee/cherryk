@@ -9,6 +9,7 @@ import type { AuthUser } from "@/lib/contracts/auth";
 const navigationItems = [
   { href: "/correction", label: "Correction" },
   { href: "/quizzes", label: "Practice" },
+  { href: "/progress", label: "Progress" },
 ] as const;
 
 // Global button styles would otherwise win and make the items look different.

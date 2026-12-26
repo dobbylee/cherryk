@@ -1,13 +1,13 @@
 import type { FormEvent } from "react";
 import { LevelField } from "@/app/_components/level-field";
 import { TimeZoneField } from "@/app/_components/time-zone-field";
-import { formatDate } from "../_lib/format-time";
+import { formatDate } from "@/lib/formatTime";
 import type { useAccountSettings } from "../_hooks/use-account-settings";
 import {
   SectionError,
   SectionLoading,
-  SettingsSection,
-} from "./settings-section";
+  PageSection,
+} from "@/app/_components/page-section";
 
 export function AccountSections({
   settings,
@@ -24,7 +24,7 @@ export function AccountSections({
 
   if (!account) {
     return (
-      <SettingsSection
+      <PageSection
         description="Your name, level, and time zone."
         id="profile-title"
         title="Profile"
@@ -37,13 +37,13 @@ export function AccountSections({
         ) : (
           <SectionLoading message="Loading your profile..." />
         )}
-      </SettingsSection>
+      </PageSection>
     );
   }
 
   return (
     <>
-      <SettingsSection
+      <PageSection
         description="Your name and email come from your Google account and update when you sign in."
         id="profile-title"
         title="Profile"
@@ -56,9 +56,9 @@ export function AccountSections({
             value={formatDate(account.createdAt)}
           />
         </dl>
-      </SettingsSection>
+      </PageSection>
 
-      <SettingsSection
+      <PageSection
         description="CherryK explains corrections at your level."
         id="learning-title"
         title="Learning"
@@ -90,7 +90,7 @@ export function AccountSections({
             </button>
           </div>
         </form>
-      </SettingsSection>
+      </PageSection>
     </>
   );
 }

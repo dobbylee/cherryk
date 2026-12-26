@@ -324,7 +324,7 @@ export default function PrivacyPage() {
           <li>
             <strong>Account, learning, and usage records:</strong> until you
             delete your account in Settings or we complete a verified deletion
-            request.
+            request. A correction you delete in Progress is removed right away.
           </li>
           <li>
             <strong>Unfinished accounts:</strong> if you do not finish setting
@@ -375,9 +375,9 @@ export default function PrivacyPage() {
           region, and the restored data is deleted as soon as the check ends.
         </p>
         <p>
-          If we have to restore the service itself from a backup, an account
-          deleted after that backup was made could reappear. You can then delete
-          it again in Settings or ask us to delete it.
+          If we have to restore the service itself from a backup, an account or
+          correction deleted after that backup was made could reappear. You can
+          then delete it again in Settings or Progress, or ask us to delete it.
         </p>
       </PolicySection>
 
@@ -386,6 +386,12 @@ export default function PrivacyPage() {
           In Settings you can change your learner level and time zone, download
           a copy of your account and learning data, see your signed-in devices
           and sign them out, and delete your account.
+        </p>
+        <p>
+          You can review your past corrections in Progress and delete any of
+          them. This permanently deletes the text, its correction, the mistakes
+          found in it, and its learning activity right away, and may change your
+          streak.
         </p>
         <p>
           You may also contact us to request access to, correction of, deletion

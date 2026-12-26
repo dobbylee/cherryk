@@ -100,7 +100,10 @@ export function LearningRhythmCard({ timeZone }: { timeZone: string | null }) {
             ))}
           </ol>
           <p className="mt-4 text-xs leading-5 text-[var(--muted)]">
-            A saved correction or quiz answer counts as a learning day.
+            A saved correction or quiz answer counts as a learning day.{" "}
+            <Link className="text-link" href="/progress">
+              See your progress
+            </Link>
           </p>
           <p className="mt-1 break-words text-xs text-[var(--muted-light)]">
             Your time zone: {data.timeZone.replaceAll("_", " ")}{" "}

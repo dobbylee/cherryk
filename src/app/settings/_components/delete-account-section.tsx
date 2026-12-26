@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AccountDeletionForm } from "@/app/_components/account-deletion-form";
 import type { AccountDeletion } from "@/app/_hooks/use-account-deletion";
-import { SettingsSection } from "./settings-section";
+import { PageSection } from "@/app/_components/page-section";
 
 const CONFIRMATION = "DELETE";
 
@@ -37,7 +37,7 @@ export function DeleteAccountSection({
   }
 
   return (
-    <SettingsSection
+    <PageSection
       description={
         <>
           Deletes your account and all of your records, including corrections
@@ -90,6 +90,6 @@ export function DeleteAccountSection({
           Delete my account
         </button>
       )}
-    </SettingsSection>
+    </PageSection>
   );
 }

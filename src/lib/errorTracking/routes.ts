@@ -9,6 +9,7 @@ export const PAGE_ROUTES = [
   "/correction",
   "/onboarding",
   "/privacy",
+  "/progress",
   "/quizzes",
   "/settings",
   "/terms",

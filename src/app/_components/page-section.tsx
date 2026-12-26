@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react";
 
-export function SettingsSection({
+export function PageSection({
   children,
   description,
   headingRef,
