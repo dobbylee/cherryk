@@ -7,8 +7,8 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
-@RestControllerAdvice(assignableTypes = [LearningRhythmController::class])
-class LearningRhythmExceptionHandler {
+@RestControllerAdvice(assignableTypes = [LearningRhythmController::class, LearningProgressController::class])
+class LearningExceptionHandler {
     @ExceptionHandler(LearningAuthenticationRequired::class)
     fun unauthorized() = ResponseEntity.status(HttpStatus.UNAUTHORIZED)
         .body(apiError("unauthorized", "Authentication required."))
@@ -16,6 +16,10 @@ class LearningRhythmExceptionHandler {
     @ExceptionHandler(InvalidLearningTimeZone::class)
     fun invalidTimeZone() = ResponseEntity.badRequest()
         .body(apiError("invalid_request", "A supported IANA time zone is required."))
+
+    @ExceptionHandler(InvalidLearningProgressRequest::class)
+    fun invalidProgressRequest() = ResponseEntity.badRequest()
+        .body(apiError("invalid_request", "Learning progress request is invalid."))
 
     @ExceptionHandler(RuntimeException::class)
     fun unavailable() = ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

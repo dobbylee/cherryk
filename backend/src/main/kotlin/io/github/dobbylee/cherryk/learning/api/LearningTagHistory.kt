@@ -9,6 +9,12 @@ interface CorrectionTagRecorder {
         tags: List<GrammarTag>,
         now: Instant,
     )
+
+    /** Counts these tags again from the corrections that are left. The caller holds the [LearnerLock]. */
+    fun recountCorrectionTags(
+        userId: Long,
+        tags: List<GrammarTag>,
+    )
 }
 
 fun interface TopLearningTags {

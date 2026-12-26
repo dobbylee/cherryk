@@ -15,7 +15,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
-@RestControllerAdvice(assignableTypes = [CorrectionController::class])
+@RestControllerAdvice(assignableTypes = [CorrectionController::class, CorrectionHistoryController::class])
 class CorrectionExceptionHandler {
     @ExceptionHandler(CorrectionAuthenticationException::class, AccountDeletedException::class)
     fun authenticationRequired(): ResponseEntity<ApiErrorResponse> =
@@ -42,6 +42,14 @@ class CorrectionExceptionHandler {
             HttpStatus.BAD_REQUEST,
             "invalid_request",
             "Correction request is invalid.",
+        )
+
+    @ExceptionHandler(CorrectionNotFoundException::class)
+    fun notFound(): ResponseEntity<ApiErrorResponse> =
+        errorResponse(
+            HttpStatus.NOT_FOUND,
+            "correction_not_found",
+            "Correction was not found.",
         )
 
     @ExceptionHandler(CorrectionAuthenticationUnavailableException::class)

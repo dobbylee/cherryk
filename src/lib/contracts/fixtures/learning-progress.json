@@ -1,0 +1,118 @@
+{
+  "learningSkillsResponse": {
+    "skills": [
+      {
+        "category": "particles",
+        "state": "improving",
+        "evidenceCount": 3,
+        "correctCount": 2,
+        "writingCount": 1,
+        "lastEvidenceAt": "2026-12-26T08:43:51.953021Z"
+      },
+      {
+        "category": "verb_endings",
+        "state": "not_enough_data",
+        "evidenceCount": 0,
+        "correctCount": 0,
+        "writingCount": 0,
+        "lastEvidenceAt": null
+      },
+      {
+        "category": "word_choice",
+        "state": "not_enough_data",
+        "evidenceCount": 0,
+        "correctCount": 0,
+        "writingCount": 0,
+        "lastEvidenceAt": null
+      },
+      {
+        "category": "spelling_spacing",
+        "state": "not_enough_data",
+        "evidenceCount": 0,
+        "correctCount": 0,
+        "writingCount": 0,
+        "lastEvidenceAt": null
+      },
+      {
+        "category": "sentence_structure",
+        "state": "not_enough_data",
+        "evidenceCount": 0,
+        "correctCount": 0,
+        "writingCount": 0,
+        "lastEvidenceAt": null
+      },
+      {
+        "category": "politeness_style",
+        "state": "not_enough_data",
+        "evidenceCount": 0,
+        "correctCount": 0,
+        "writingCount": 0,
+        "lastEvidenceAt": null
+      }
+    ]
+  },
+  "learningMistakesResponse": {
+    "items": [
+      {
+        "mistakeId": "7002",
+        "correctionId": "2001",
+        "category": "particles",
+        "originalPart": "학교에",
+        "correctedPart": "학교에서",
+        "explanationEn": "The action 공부했어요 happens at school.",
+        "severity": "minor",
+        "createdAt": "2026-12-26T08:43:51.953021Z"
+      },
+      {
+        "mistakeId": "7001",
+        "correctionId": "2000",
+        "category": "particles",
+        "originalPart": null,
+        "correctedPart": null,
+        "explanationEn": null,
+        "severity": "major",
+        "createdAt": "2026-12-25T08:43:51Z"
+      }
+    ],
+    "nextCursor": "MTc5ODE4ODIzMTAwMDAwMDo3MDAx"
+  },
+  "learningCalendarResponse": {
+    "timeZone": "Asia/Seoul",
+    "from": "2025-12-21",
+    "today": "2026-12-26",
+    "days": [
+      { "date": "2026-12-24", "count": 1 },
+      { "date": "2026-12-26", "count": 3 }
+    ]
+  },
+  "correctionHistoryResponse": {
+    "items": [
+      {
+        "correctionId": "2001",
+        "inputType": "text",
+        "preview": "저는 학교에 공부했어요.",
+        "mistakeCount": 2,
+        "categories": ["particles", "spelling_spacing"],
+        "createdAt": "2026-12-26T08:43:51.953021Z"
+      }
+    ],
+    "nextCursor": null
+  },
+  "correctionDetailResponse": {
+    "correctionId": "2001",
+    "inputType": "image_ocr",
+    "originalText": "저는 학교에 공부했어요.",
+    "correctedText": "저는 학교에서 공부했어요.",
+    "explanationEn": null,
+    "mistakes": [
+      {
+        "category": "particles",
+        "originalPart": "학교에",
+        "correctedPart": "학교에서",
+        "explanationEn": null,
+        "severity": "minor"
+      }
+    ],
+    "createdAt": "2026-12-26T08:43:51.953021Z"
+  }
+}

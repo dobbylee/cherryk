@@ -1,9 +1,20 @@
-import { LearningRhythmResponseSchema } from "./learning";
+import {
+  LearningCalendarResponseSchema,
+  LearningMistakesResponseSchema,
+  LearningRhythmResponseSchema,
+  LearningSkillsResponseSchema,
+} from "./learning";
 import { describe, expect, it } from "vitest";
 import fixtures from "./fixtures/api-v1.json";
+import progress from "./fixtures/learning-progress.json";
 import { MeResponseSchema } from "./auth";
 import { ApiErrorSchema } from "./common";
-import { CorrectionInputSchema, CorrectionResponseSchema } from "./correction";
+import {
+  CorrectionDetailResponseSchema,
+  CorrectionHistoryResponseSchema,
+  CorrectionInputSchema,
+  CorrectionResponseSchema,
+} from "./correction";
 import { OCRExtractResponseSchema } from "./ocr";
 import {
   AdminQuizClassificationRequestSchema,
@@ -21,6 +32,16 @@ import {
 } from "./quiz";
 
 describe("Spring migration API fixtures", () => {
+  it.each([
+    ["learningSkillsResponse", LearningSkillsResponseSchema],
+    ["learningMistakesResponse", LearningMistakesResponseSchema],
+    ["learningCalendarResponse", LearningCalendarResponseSchema],
+    ["correctionHistoryResponse", CorrectionHistoryResponseSchema],
+    ["correctionDetailResponse", CorrectionDetailResponseSchema],
+  ] as const)("%s is a valid progress example", (name, schema) => {
+    expect(schema.parse(progress[name])).toEqual(progress[name]);
+  });
+
   it("remain valid examples of every public v1 contract", () => {
     expect(fixtures.version).toBe(6);
     expect(
