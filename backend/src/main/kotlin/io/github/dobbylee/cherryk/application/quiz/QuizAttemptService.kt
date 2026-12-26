@@ -1,5 +1,6 @@
 package io.github.dobbylee.cherryk.application.quiz
 
+import io.github.dobbylee.cherryk.learning.api.LearnerLock
 import io.github.dobbylee.cherryk.learning.api.LearningActivityRecorder
 import io.github.dobbylee.cherryk.learning.api.LearningActivitySource
 import org.springframework.stereotype.Service
@@ -46,10 +47,12 @@ interface QuizAttemptStore {
 class QuizAttemptService(
     private val store: QuizAttemptStore,
     private val clock: Clock,
+    private val learnerLock: LearnerLock,
     private val activityRecorder: LearningActivityRecorder,
 ) {
     @Transactional
     fun submit(input: QuizAttemptInput): QuizAttemptResult {
+        learnerLock.lock(input.userId)
         val now = clock.instant()
         val result = store.record(input, now)
         if (result is QuizAttemptResult.Success) {

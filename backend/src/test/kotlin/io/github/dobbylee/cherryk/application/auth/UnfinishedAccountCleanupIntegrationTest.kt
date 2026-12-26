@@ -5,6 +5,7 @@ import io.github.dobbylee.cherryk.PostgreSqlIntegrationTest
 import io.github.dobbylee.cherryk.application.account.AccountProfileService
 import io.github.dobbylee.cherryk.application.account.AccountProfileStore
 import io.github.dobbylee.cherryk.domain.user.UserLevel
+import io.github.dobbylee.cherryk.learning.api.ActivityDates
 import io.github.dobbylee.cherryk.infrastructure.persistence.auth.JdbcAuthSessionStore.Companion.LEARNING_RECORD_TABLES
 import io.github.dobbylee.cherryk.support.FullAccount
 import io.github.dobbylee.cherryk.support.UserOwnedTables
@@ -37,11 +38,12 @@ class UnfinishedAccountCleanupIntegrationTest(
     @Autowired private val transactionManager: PlatformTransactionManager,
     @Autowired private val identityStore: OidcIdentityStore,
     @Autowired private val profileStore: AccountProfileStore,
+    @Autowired private val activityDates: ActivityDates,
     @Autowired dataSource: HikariDataSource,
 ) : PostgreSqlIntegrationTest() {
     private val auth = AuthSessionFixture(jdbcClient, transactionManager)
     private val clock = auth.clock
-    private val profiles = AccountProfileService(profileStore, clock, transactionManager)
+    private val profiles = AccountProfileService(profileStore, activityDates, clock, transactionManager)
     private val transactions = TransactionTemplate(transactionManager)
     private val locks = LockObserver(dataSource)
     private val pause = PausePoint()
@@ -334,7 +336,7 @@ class UnfinishedAccountCleanupIntegrationTest(
                             }
                         }
                     }
-                AccountProfileService(store, clock, transactionManager)
+                AccountProfileService(store, activityDates, clock, transactionManager)
                     .completeOnboarding(account.userId, UserLevel.BEGINNER, "Europe/Paris") != null
             }
             Activity.REFRESH -> {

@@ -8,6 +8,7 @@ import io.github.dobbylee.cherryk.infrastructure.persistence.account.instant
 import io.github.dobbylee.cherryk.infrastructure.persistence.account.pagesOf
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import java.time.LocalDate
 
 @Repository
 class JdbcLearningRecordExporter(
@@ -24,7 +25,7 @@ class JdbcLearningRecordExporter(
                 jdbcClient
                     .pagesOf(
                         """
-                        SELECT id, correction_id, quiz_attempt_id, occurred_at
+                        SELECT id, correction_id, quiz_attempt_id, occurred_at, local_date, time_zone
                         FROM learning_activities
                         WHERE user_id = :userId
                         """.trimIndent(),
@@ -34,6 +35,8 @@ class JdbcLearningRecordExporter(
                             correctionId = it.getString("correction_id"),
                             quizAttemptId = it.getString("quiz_attempt_id"),
                             occurredAt = it.instant("occurred_at"),
+                            localDate = it.getObject("local_date", LocalDate::class.java),
+                            timeZone = it.getString("time_zone"),
                         )
                     }.flatten(),
         )

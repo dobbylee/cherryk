@@ -55,7 +55,8 @@ class FullAccount(
                 -- Like a row from an image that does not know categories.
                 SELECT id, 'honorific', NULL, NULL, NULL, NULL, NULL, NULL, 'minor' FROM correction
             )
-            INSERT INTO learning_activities (user_id, correction_id, occurred_at) SELECT :userId, id, now() FROM correction
+            INSERT INTO learning_activities (user_id, correction_id, occurred_at, local_date, time_zone)
+            SELECT :userId, id, now(), '2026-12-25', 'Asia/Seoul' FROM correction
             """,
         )
         run("INSERT INTO user_tag_stats (user_id, tag, count, last_seen_at) VALUES (:userId, 'honorific', 3, now())")

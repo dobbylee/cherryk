@@ -10,6 +10,7 @@ import io.github.dobbylee.cherryk.application.auth.TIMEOUT
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import io.github.dobbylee.cherryk.infrastructure.persistence.account.JdbcAccountProfileStore
 import io.github.dobbylee.cherryk.infrastructure.persistence.jpa.UserJpaRepository
+import io.github.dobbylee.cherryk.learning.api.ActivityDates
 import io.github.dobbylee.cherryk.support.MutableClock
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.AfterEach
@@ -39,11 +40,12 @@ class AccountProfileServiceIntegrationTest(
     @Autowired private val identityResolver: OidcIdentityResolver,
     @Autowired private val userRepository: UserJpaRepository,
     @Autowired private val entityManager: EntityManager,
+    @Autowired private val activityDates: ActivityDates,
     @Autowired transactionManager: PlatformTransactionManager,
     @Autowired dataSource: HikariDataSource,
 ) : PostgreSqlIntegrationTest() {
     private val clock = MutableClock(START)
-    private val service = AccountProfileService(JdbcAccountProfileStore(jdbcClient), clock, transactionManager)
+    private val service = AccountProfileService(JdbcAccountProfileStore(jdbcClient), activityDates, clock, transactionManager)
     private val transactions = TransactionTemplate(transactionManager)
     private val locks = LockObserver(dataSource)
     private val executor = Executors.newSingleThreadExecutor()

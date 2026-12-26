@@ -28,9 +28,34 @@ as its source, with unique source keys and cascading deletion. The authenticated
 last seven local dates and current streak. Both Java and PostgreSQL must recognize
 the supplied zone, after old IANA names that browsers still report, such as
 `Asia/Calcutta`, are replaced by their current names. `CST6CDT`, `EST5EDT`, `MST7MDT`,
-and `PST8PDT` are not IANA links and still return `400`. Changing the zone recalculates
-history; no device zone is stored on the account. A streak ending yesterday remains
+and `PST8PDT` are not IANA links and still return `400`. A streak ending yesterday remains
 current until the local day ends.
+
+The time zone of the account decides, and the response names the one that was used. The
+`timeZone` parameter stays required and counts only while the account has none.
+`V16__learning_activity_local_dates.sql` adds the nullable `local_date` and `time_zone`
+columns: each activity keeps the date it had for the learner, so a later time zone change
+does not move past days. Rows from before V16 or from an older image have neither. They are
+read in the current time zone of the account, and a time zone change first gives them their
+date in the previous one. Never fill them by script.
+
+Every transaction that writes learning records or the time zone first locks the learner's
+`users` row with `FOR NO KEY UPDATE` (`LearnerLock`) and only then takes any other lock. A quiz
+answer reads its time after that lock, so the answers of one learner are in the order of
+their times. A correction reads it before, so it has no such order. After a deployment that touches this, both must hold:
+
+```sql
+-- 0: saved dates match their time and time zone
+SELECT count(*) FROM learning_activities
+WHERE local_date IS NOT NULL
+  AND local_date IS DISTINCT FROM (occurred_at AT TIME ZONE time_zone)::date;
+-- unchanged by the deployment itself
+SELECT count(*) FROM learning_activities;
+```
+
+Before a PostgreSQL upgrade, check that `pg_timezone_names` of the new version still has every
+`users.time_zone`. With an unknown name, PostgreSQL refuses to save that learner's
+corrections and quiz answers.
 
 ## Account profile
 

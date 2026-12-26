@@ -110,6 +110,9 @@ export const AccountDataFileSchema = z.strictObject({
       correctionId: EntityIdSchema.nullable(),
       quizAttemptId: EntityIdSchema.nullable(),
       occurredAt: TimeSchema,
+      // The learner's date then. Null if it is still counted in the current time zone.
+      localDate: z.iso.date().nullable(),
+      timeZone: z.string().nullable(),
     }),
   ),
   dailyUsage: z.array(

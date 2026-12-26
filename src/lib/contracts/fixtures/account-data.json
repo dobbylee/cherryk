@@ -95,7 +95,9 @@
       {
         "correctionId": "11",
         "quizAttemptId": null,
-        "occurredAt": "2026-12-25T08:10:00Z"
+        "occurredAt": "2026-12-25T08:10:00Z",
+        "localDate": "2026-12-25",
+        "timeZone": "Asia/Seoul"
       }
     ],
     "dailyUsage": [

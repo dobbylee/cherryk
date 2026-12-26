@@ -3,6 +3,7 @@ package io.github.dobbylee.cherryk.application.account
 import io.github.dobbylee.cherryk.application.auth.OwnedTransactions
 import io.github.dobbylee.cherryk.domain.time.currentTimeZoneName
 import io.github.dobbylee.cherryk.domain.user.UserLevel
+import io.github.dobbylee.cherryk.learning.api.ActivityDates
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 import java.time.Instant
@@ -53,6 +54,7 @@ class InvalidAccountTimeZone : RuntimeException("A supported IANA time zone is r
 /** Reads and changes the settings a learner owns. Every function returns null when the account is gone. */
 class AccountProfileService(
     private val store: AccountProfileStore,
+    private val activityDates: ActivityDates,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
 ) {
@@ -68,7 +70,7 @@ class AccountProfileService(
     ): AccountProfile? {
         val supportedTimeZone = timeZone?.let(::supportedTimeZone)
         return change(userId) { now ->
-            supportedTimeZone?.let { store.changeTimeZone(userId, it, now) }
+            supportedTimeZone?.let { changeTimeZone(userId, it, now) }
             level?.let { store.changeLevel(userId, it, now) }
         }
     }
@@ -81,10 +83,19 @@ class AccountProfileService(
     ): AccountProfile? {
         val supportedTimeZone = supportedTimeZone(timeZone)
         return change(userId) { now ->
-            store.changeTimeZone(userId, supportedTimeZone, now)
+            changeTimeZone(userId, supportedTimeZone, now)
             store.changeLevel(userId, level, now)
             store.confirmAge(userId, now)
         }
+    }
+
+    private fun changeTimeZone(
+        userId: Long,
+        timeZone: String,
+        now: Instant,
+    ) {
+        activityDates.settle(userId, timeZone)
+        store.changeTimeZone(userId, timeZone, now)
     }
 
     private fun change(

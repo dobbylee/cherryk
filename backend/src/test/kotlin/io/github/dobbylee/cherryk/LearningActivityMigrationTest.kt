@@ -49,6 +49,40 @@ class LearningActivityMigrationTest {
         } finally { postgres.stop() }
     }
 
+    @Test
+    fun `V16 keeps earlier activity without a date and accepts rows from the previous image`() {
+        val postgres = PostgreSQLContainer(TEST_POSTGRES_IMAGE)
+        postgres.start()
+        try {
+            migrate(postgres, "15")
+            postgres.createConnection("").use { c ->
+                c.createStatement().use { s ->
+                    s.execute("INSERT INTO users (id, display_name, time_zone) VALUES (1001, 'Migration fixture', 'Asia/Seoul')")
+                    s.execute("INSERT INTO corrections (id, user_id, input_type, original_text, corrected_text) SELECT id, 1001, 'text', '원문', '교정' FROM generate_series(2001, 2004) id")
+                    s.execute("INSERT INTO learning_activities (id, user_id, correction_id, occurred_at) VALUES (6001, 1001, 2001, '2026-12-20T16:00:00Z')")
+                }
+            }
+            migrate(postgres)
+            postgres.createConnection("").use { c ->
+                c.createStatement().use { s ->
+                    s.execute("INSERT INTO learning_activities (id, user_id, correction_id, occurred_at) VALUES (6002, 1001, 2002, '2026-12-21T16:00:00Z')")
+                    s.executeQuery("SELECT id, occurred_at, local_date, time_zone FROM learning_activities ORDER BY id").use { rs ->
+                        listOf(6001L to "2026-12-20T16:00:00Z", 6002L to "2026-12-21T16:00:00Z").forEach { (id, time) ->
+                            rs.next()
+                            assertEquals(id, rs.getLong(1))
+                            assertEquals(OffsetDateTime.parse(time).toInstant(), rs.getObject(2, OffsetDateTime::class.java).toInstant())
+                            assertEquals(null, rs.getObject(3))
+                            assertEquals(null, rs.getObject(4))
+                        }
+                    }
+                    // A date without its time zone could not be checked or explained later.
+                    assertFailsWith<SQLException> { s.execute("INSERT INTO learning_activities (user_id, correction_id, occurred_at, local_date) VALUES (1001, 2003, now(), '2026-12-22')") }
+                    assertFailsWith<SQLException> { s.execute("INSERT INTO learning_activities (user_id, correction_id, occurred_at, time_zone) VALUES (1001, 2004, now(), 'Asia/Seoul')") }
+                }
+            }
+        } finally { postgres.stop() }
+    }
+
     private fun migrate(postgres: PostgreSQLContainer, target: String? = null) {
         val config = Flyway.configure().dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
         if (target != null) config.target(MigrationVersion.fromVersion(target))

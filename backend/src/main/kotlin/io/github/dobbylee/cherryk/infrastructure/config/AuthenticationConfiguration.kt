@@ -32,6 +32,7 @@ import io.github.dobbylee.cherryk.infrastructure.security.JwtAccessTokenVerifier
 import io.github.dobbylee.cherryk.infrastructure.security.WRITE_FROZEN_MODE
 import io.github.dobbylee.cherryk.platform.web.AuthCookies
 import io.micrometer.core.instrument.MeterRegistry
+import io.github.dobbylee.cherryk.learning.api.ActivityDates
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -148,9 +149,10 @@ class AuthenticationConfiguration(
     @Bean
     fun accountProfileService(
         store: AccountProfileStore,
+        activityDates: ActivityDates,
         clock: Clock,
         transactionManager: PlatformTransactionManager,
-    ) = AccountProfileService(store, clock, transactionManager)
+    ) = AccountProfileService(store, activityDates, clock, transactionManager)
 
     @Bean
     fun accountDataExportService(

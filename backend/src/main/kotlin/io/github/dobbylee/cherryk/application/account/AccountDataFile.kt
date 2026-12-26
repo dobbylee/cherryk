@@ -99,6 +99,8 @@ data class ExportedLearningActivity(
     val correctionId: String?,
     val quizAttemptId: String?,
     val occurredAt: Instant,
+    val localDate: LocalDate?,
+    val timeZone: String?,
 )
 
 data class ExportedDailyUsage(
