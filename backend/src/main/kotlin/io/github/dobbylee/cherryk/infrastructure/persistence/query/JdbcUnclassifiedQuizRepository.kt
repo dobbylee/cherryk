@@ -1,12 +1,12 @@
 package io.github.dobbylee.cherryk.infrastructure.persistence.query
 
 import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuiz
-import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuizCursor
 import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuizRepository
 import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
 import io.github.dobbylee.cherryk.domain.grammar.categoryOf
+import io.github.dobbylee.cherryk.domain.paging.CreatedAtCursor
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.domain.user.UserLevel
@@ -21,7 +21,7 @@ class JdbcUnclassifiedQuizRepository(
     private val jdbcClient: JdbcClient,
 ) : UnclassifiedQuizRepository {
     override fun findApprovedWithoutDetailTag(
-        after: UnclassifiedQuizCursor?,
+        after: CreatedAtCursor?,
         limit: Int,
     ): List<UnclassifiedQuiz> {
         val afterFilter =

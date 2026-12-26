@@ -2,11 +2,11 @@ package io.github.dobbylee.cherryk.presentation.quiz
 
 import io.github.dobbylee.cherryk.application.quiz.QuizClassificationResult
 import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuiz
-import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuizPage
 import io.github.dobbylee.cherryk.domain.grammar.DetailTag
 import io.github.dobbylee.cherryk.domain.grammar.ErrorPattern
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.grammar.LearningCategory
+import io.github.dobbylee.cherryk.domain.paging.CursorPage
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 import io.github.dobbylee.cherryk.domain.quiz.QuizClassification
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
@@ -187,8 +187,8 @@ class QuizContractTest {
         val unclassified: JsonNode =
             objectMapper.valueToTree(
                 AdminUnclassifiedQuizzesResponse.from(
-                    UnclassifiedQuizPage(
-                        quizzes =
+                    CursorPage(
+                        items =
                             listOf(
                                 UnclassifiedQuiz(
                                     id = 3002,

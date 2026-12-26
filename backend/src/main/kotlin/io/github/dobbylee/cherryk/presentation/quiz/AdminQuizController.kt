@@ -5,8 +5,9 @@ import io.github.dobbylee.cherryk.application.quiz.ClassifyApprovedQuiz
 import io.github.dobbylee.cherryk.application.quiz.GenerateQuizDrafts
 import io.github.dobbylee.cherryk.application.quiz.GetQuizInventory
 import io.github.dobbylee.cherryk.application.quiz.ReviewQuizDraft
-import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuizCursor
 import io.github.dobbylee.cherryk.domain.quiz.QuizRejectionReason
+import io.github.dobbylee.cherryk.presentation.paging.PageParameters
+import io.github.dobbylee.cherryk.presentation.toPositiveLongOrNull
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -127,24 +128,12 @@ class AdminQuizController(
         @RequestParam(name = "cursor", required = false) cursor: String?,
         @RequestParam(name = "limit", required = false) limit: String?,
     ): AdminUnclassifiedQuizzesResponse {
-        val after =
-            cursor?.let {
-                UnclassifiedQuizCursor.decodeOrNull(it)
-                    ?: throw AdminQuizInvalidRequestException("Quiz list cursor is invalid.")
-            }
-        val pageSize =
-            if (limit == null) {
-                DEFAULT_UNCLASSIFIED_LIMIT
-            } else {
-                limit
-                    .toPositiveLongOrNull()
-                    ?.takeIf { it <= MAX_UNCLASSIFIED_LIMIT }
-                    ?.toInt()
-                    ?: throw AdminQuizInvalidRequestException("Quiz list limit is invalid.")
-            }
+        val parameters =
+            PageParameters.parseOrNull(cursor, limit)
+                ?: throw AdminQuizInvalidRequestException("Quiz list cursor or limit is invalid.")
         val page =
             try {
-                classifier.findUnclassified(after, pageSize)
+                classifier.findUnclassified(parameters.after, parameters.limit)
             } catch (exception: RuntimeException) {
                 throw AdminQuizUnavailableException("Unclassified quizzes are unavailable.", exception)
             }
@@ -187,10 +176,3 @@ class AdminQuizUnavailableException(
     val publicMessage: String,
     cause: Throwable,
 ) : RuntimeException(publicMessage, cause)
-
-private fun String.toPositiveLongOrNull(): Long? =
-    takeIf { it.matches(POSITIVE_LONG) }?.toLongOrNull()?.takeIf { it > 0 }
-
-private val POSITIVE_LONG = Regex("[1-9]\\d*")
-private const val DEFAULT_UNCLASSIFIED_LIMIT = 20
-private const val MAX_UNCLASSIFIED_LIMIT = 50

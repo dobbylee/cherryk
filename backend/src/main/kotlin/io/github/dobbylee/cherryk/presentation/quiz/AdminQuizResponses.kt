@@ -6,7 +6,7 @@ import io.github.dobbylee.cherryk.application.quiz.AdminQuizTagCount
 import io.github.dobbylee.cherryk.application.quiz.QuizClassificationResult
 import io.github.dobbylee.cherryk.application.quiz.QuizCommandResult
 import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuiz
-import io.github.dobbylee.cherryk.application.quiz.UnclassifiedQuizPage
+import io.github.dobbylee.cherryk.domain.paging.CursorPage
 import io.github.dobbylee.cherryk.domain.quiz.QuizChoiceContent
 
 data class AdminQuizDraftGenerationResponse(
@@ -108,9 +108,9 @@ data class AdminUnclassifiedQuizzesResponse(
     val nextCursor: String?,
 ) {
     companion object {
-        fun from(page: UnclassifiedQuizPage) =
+        fun from(page: CursorPage<UnclassifiedQuiz>) =
             AdminUnclassifiedQuizzesResponse(
-                quizzes = page.quizzes.map(AdminUnclassifiedQuizResponse::from),
+                quizzes = page.items.map(AdminUnclassifiedQuizResponse::from),
                 nextCursor = page.nextCursor?.encode(),
             )
     }

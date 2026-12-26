@@ -16,6 +16,7 @@ import io.github.dobbylee.cherryk.application.quiz.RecommendedQuizChoice
 import io.github.dobbylee.cherryk.domain.grammar.GrammarTag
 import io.github.dobbylee.cherryk.domain.quiz.QuizType
 import io.github.dobbylee.cherryk.presentation.auth.CurrentUserResolver
+import io.github.dobbylee.cherryk.presentation.toPositiveLongOrNull
 import org.springframework.http.MediaType
 import org.springframework.security.core.AuthenticatedPrincipal
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -255,10 +256,3 @@ internal fun parseQuizRecommendationTags(value: String): List<GrammarTag>? {
 
 private fun JsonNode.textValue(fieldName: String): String? =
     get(fieldName)?.takeIf(JsonNode::isString)?.stringValue()
-
-private fun String.toPositiveLongOrNull(): Long? =
-    takeIf { it.matches(POSITIVE_DECIMAL_ID) }
-        ?.toLongOrNull()
-        ?.takeIf { it > 0 }
-
-private val POSITIVE_DECIMAL_ID = Regex("[1-9]\\d*")
