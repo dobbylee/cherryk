@@ -23,12 +23,14 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
+      actions: read
       contents: read
       packages: write
     env:
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
       IMAGE_REPOSITORY: ghcr.io/dobbylee/cherryk-backend
     outputs:
+      needed: ${{ steps.changes.outputs.needed }}
       image_digest: ${{ steps.publish.outputs.digest }}
     steps:
       # v7.0.0
@@ -46,8 +48,20 @@ jobs:
           remote_main=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq '.sha')
           test "$remote_main" = "$DEPLOY_SHA"
 
+      - name: Check whether the backend changed
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+
+          needed=$(bash ops/backend-needs-deploy.sh)
+          [[ $needed == true || $needed == false ]]
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+
       - name: Build and publish ARM64 backend image
         id: publish
+        if: steps.changes.outputs.needed == 'true'
         env:
           GHCR_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
@@ -81,6 +95,7 @@ jobs:
 
   deploy:
     needs: build
+    if: needs.build.outputs.needed == 'true'
     environment: Production
     runs-on: [self-hosted, Linux, ARM64, cherryk-production]
     timeout-minutes: 10

@@ -373,28 +373,27 @@ service uses the dedicated `cherryk-runner` system user without Docker-group acc
 `ops/cherryk-runner.sudoers` grants only the argument-free wrapper command. The
 GitHub `Production` environment accepts deployments from `main` only.
 
-The `Production` environment also requires a reviewer. A `main` push runs CI and
-publishes the image, then the `deploy` job waits until the reviewer approves it under
-**Review deployments** on the workflow run. The person who pushed may approve their
-own deployment.
+A push to `main` is the release decision. Nothing asks again after it: `main` CI, the image,
+and the deployment follow on their own.
 
-Vercel does not wait for this approval: it deploys the frontend as soon as `main` is
-pushed. Until the backend is approved and healthy, the new frontend runs against the
-previous backend. When a release changes both sides, finish server preparation such as
-new keys before pushing `main`, and approve the backend as soon as its image is ready.
+The workflow skips the image and the deployment when `backend/`, apart from Markdown files
+and tests, is the same as in the previous run and that run succeeded
+(`ops/backend-needs-deploy.sh`). After a failed or cancelled run it always deploys, because
+the server may then run something else.
+Production then keeps the image and the Sentry release of an earlier commit, which is the
+expected state after a frontend release. If the comparison is not possible, it deploys.
+**Re-run all jobs** on the run of the current `main` commit skips the comparison. Use it to
+deploy that commit after a manual rollback, which the workflow cannot see.
 
-A `write-frozen` release is the exception. The approval does not replace stopping the
-runner: follow the order in "Learning classification", and approve only at the step
-that resumes the runner, after Vercel is Ready with maintenance mode off.
+Vercel does not wait for the backend: it deploys the frontend as soon as `main` is pushed.
+Until the backend is healthy, the new frontend runs against the previous backend. When a
+release changes both sides, finish server preparation such as new keys before pushing
+`main`. To hold the backend back on purpose, stop the runner first, as in "Learning
+classification".
 
-If `main` advances while a deployment waits for approval, reject the older run. It
-holds the deployment queue, so the newer run cannot build its image, and approving it
-fails the `main` check before cutover.
-
-Rejecting the backend deployment does not roll back the frontend. To deploy the same
-commit later, re-run the failed job while `main` still points to it and approve it
-then; this path has not been rehearsed. To undo or fix the release, push a new commit
-through `preview` to `main`. Do not use Vercel Promote to Production.
+A failed or rolled back backend deployment does not roll back the frontend. To undo or fix
+a release, push a new commit through `preview` to `main`. Do not use Vercel Promote to
+Production.
 
 ## Maintenance write block
 
@@ -1063,13 +1062,11 @@ already be in Production. It signs everyone out once. One SHA goes through every
    wrapper restores the old one.
 5. Verify a fresh backup.
 6. Fast-forward `main` to the same SHA and push it.
-7. Approve the waiting `deploy` job under **Review deployments** as soon as its image is
-   published (see "Deployment topology").
 
 Any later commit, including a changed date, is a new SHA and starts again at step 1.
 
-The push deploys Vercel first. Until the backend is approved and healthy, the new
-pages run against the old backend, where Settings does not work yet.
+The push deploys Vercel first. Until the backend follows, the new pages run against the old
+backend, where Settings does not work yet.
 
 Check without signing in:
 
@@ -1119,16 +1116,15 @@ answers `403 onboarding_required` to accounts without an age confirmation:
 sudo env DEPLOY_SHA=<previous SHA> /opt/cherryk/operator/deploy-backend.sh
 ```
 
-`main` still names the new release, so do not re-run or approve its deployment and do not
-push anything except the revert below. Every push to `main` also queues the backend of that
-commit for approval. **Never revert only the frontend:** once approved, that deployment starts
-the token sign-in again on the backend and skips emptying `auth_sessions`.
+`main` still names the new release, so do not re-run its deployment and do not push anything
+except the revert below. A push to `main` deploys the backend of that
+commit if it changed or if the previous run did not succeed. **Never revert only the
+frontend:** that push, or the next backend change, starts the token sign-in again without
+emptying `auth_sessions`.
 
 Then make the rollback permanent. Revert the whole switch, frontend and backend, in one
-commit, let its CI succeed on `preview`, and fast-forward `main` to it. Reject the new
-release's deployment if it is still waiting, and approve the revert's as soon as its image is
-published (see "Deployment topology"). Vercel and the wrapper then deploy matching versions.
-The revert also brings back the earlier privacy notice
+commit, let its CI succeed on `preview`, and fast-forward `main` to it. Vercel and the
+wrapper then deploy matching versions. The revert also brings back the earlier privacy notice
 and terms, so give them the date of the revert. If the wrapper rolled back by itself, the
 backend is already back: either revert the same way or fix the cause and move forward.
 The previous image has no cleanup job, so after a permanent rollback empty `auth_sessions`
@@ -1154,7 +1150,9 @@ DELETE FROM auth_sessions;
 SQL
 ```
 
-Then release again from step 1 above, with the frontend and backend in the same commit.
+Then release again from step 1 above, with the frontend and backend in the same commit. If the
+backend was only put back by hand and never reverted on `main`, its files did not change and
+the workflow skips it. Use **Re-run all jobs** on that run.
 
 The previous image records activity only at sign-in. Someone who signed up with the token
 sign-in, never finished the setup, and only browsed during the rollback can therefore count
