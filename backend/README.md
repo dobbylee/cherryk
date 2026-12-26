@@ -1063,11 +1063,13 @@ already be in Production. It signs everyone out once. One SHA goes through every
    wrapper restores the old one.
 5. Verify a fresh backup.
 6. Fast-forward `main` to the same SHA and push it.
+7. Approve the waiting `deploy` job under **Review deployments** as soon as its image is
+   published (see "Deployment topology").
 
 Any later commit, including a changed date, is a new SHA and starts again at step 1.
 
-The push deploys Vercel first. Until the backend follows, the new pages run against the old
-backend, where Settings does not work yet.
+The push deploys Vercel first. Until the backend is approved and healthy, the new
+pages run against the old backend, where Settings does not work yet.
 
 Check without signing in:
 
@@ -1117,14 +1119,16 @@ answers `403 onboarding_required` to accounts without an age confirmation:
 sudo env DEPLOY_SHA=<previous SHA> /opt/cherryk/operator/deploy-backend.sh
 ```
 
-`main` still names the new release, so do not re-run its deployment and do not push anything
-except the revert below. Every push to `main` deploys the backend of that commit too.
-**Never revert only the frontend:** once CI succeeds, that push starts the token sign-in again
-on the backend and skips emptying `auth_sessions`.
+`main` still names the new release, so do not re-run or approve its deployment and do not
+push anything except the revert below. Every push to `main` also queues the backend of that
+commit for approval. **Never revert only the frontend:** once approved, that deployment starts
+the token sign-in again on the backend and skips emptying `auth_sessions`.
 
 Then make the rollback permanent. Revert the whole switch, frontend and backend, in one
-commit, let its CI succeed on `preview`, and fast-forward `main` to it. Vercel and the
-wrapper then deploy matching versions. The revert also brings back the earlier privacy notice
+commit, let its CI succeed on `preview`, and fast-forward `main` to it. Reject the new
+release's deployment if it is still waiting, and approve the revert's as soon as its image is
+published (see "Deployment topology"). Vercel and the wrapper then deploy matching versions.
+The revert also brings back the earlier privacy notice
 and terms, so give them the date of the revert. If the wrapper rolled back by itself, the
 backend is already back: either revert the same way or fix the cause and move forward.
 The previous image has no cleanup job, so after a permanent rollback empty `auth_sessions`
