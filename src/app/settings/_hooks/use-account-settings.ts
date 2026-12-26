@@ -1,8 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AuthSession } from "@/app/_hooks/use-auth-session";
+import {
+  setAccountChangedNotice,
+  type AuthSession,
+} from "@/app/_hooks/use-auth-session";
 import { fetchAccount, updateAccount } from "@/lib/api/account";
+import { ApiRequestError } from "@/lib/api/client";
 import type {
   AccountResponse,
   AccountUpdateRequest,
@@ -14,7 +18,7 @@ type Notice = { text: string; tone: "error" | "neutral" | "success" };
 
 export function useAccountSettings(
   userId: string,
-  { endSessionOn401, isStillSignedInAs }: AuthSession,
+  { endSessionOn401, isStillSignedInAs, refresh }: AuthSession,
 ) {
   const [account, setAccount] = useState<AccountResponse | null>(null);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -64,11 +68,18 @@ export function useAccountSettings(
         return;
       }
       // Show the answer: the server replaces old time zone names.
-      setAccount(await updateAccount({ level, timeZone }));
+      setAccount(await updateAccount({ userId, level, timeZone }));
       setChanges({});
       setNotice({ text: "Your settings are saved.", tone: "success" });
     } catch (error) {
-      if (!endSessionOn401(error)) {
+      // Another tab signed in between the check above and the request.
+      if (
+        error instanceof ApiRequestError &&
+        error.code === "account_changed"
+      ) {
+        setAccountChangedNotice("Nothing was saved.");
+        void refresh();
+      } else if (!endSessionOn401(error)) {
         setNotice({ text: describeSettingsError(error), tone: "error" });
       }
     } finally {

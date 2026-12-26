@@ -101,7 +101,10 @@ describe("SettingsPage", () => {
     fireEvent.change(select, { target: { value: "Asia/Tokyo" } });
     press("Save changes");
     expect(await screen.findByText("Your settings are saved.")).toBeTruthy();
-    expect(requestsTo(UPDATE)[0].body).toEqual({ timeZone: "Asia/Tokyo" });
+    expect(requestsTo(UPDATE)[0].body).toEqual({
+      userId: "1",
+      timeZone: "Asia/Tokyo",
+    });
     expect(select.value).toBe("Asia/Kolkata");
   });
 
@@ -462,6 +465,23 @@ describe("SettingsPage", () => {
     expect(
       await screen.findByRole("button", { name: "Other account menu" }),
     ).toBeTruthy();
+  });
+
+  it("shows the current account when another tab signs in while saving", async () => {
+    await openSettings();
+    fireEvent.click(screen.getByRole("radio", { name: /^Intermediate/ }));
+    answers[UPDATE] = () => {
+      answers[ME] = () => Response.json({ user: otherUser });
+      return failure(409, "account_changed")();
+    };
+    press("Save changes");
+    expect(
+      await screen.findByText(/different account\. Nothing was saved\./),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Other account menu" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Your settings are saved.")).toBeNull();
   });
 
   it("does not save settings to another account", async () => {

@@ -56,6 +56,7 @@ class AccountContractTest {
                 AccountUpdateRequest(UserLevel.INTERMEDIATE, null),
                 AccountUpdateRequest(null, "Europe/Paris"),
                 AccountUpdateRequest(UserLevel.LOWER_INTERMEDIATE, "Europe/Paris"),
+                AccountUpdateRequest(null, "Europe/Paris", userId = "1"),
             ),
             fixtures["accountUpdateRequests"].values().map(AccountUpdateRequest::fromJson),
         )

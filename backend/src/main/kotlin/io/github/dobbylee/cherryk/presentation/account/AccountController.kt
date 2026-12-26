@@ -44,6 +44,10 @@ class AccountController(
         val request =
             AccountUpdateRequest.fromJson(payload)
                 ?: throw AccountInvalidRequestException("Account update request is invalid.")
+        // As in onboarding: later activity would be saved with the wrong account's time zone.
+        if (request.userId != null && request.userId != userId.toString()) {
+            throw AccountChangedException("Nothing was saved.")
+        }
         return AccountResponse.from(profiles.update(userId, request.level, request.timeZone).orSignedOut())
     }
 

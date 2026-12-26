@@ -16,6 +16,9 @@ export const AccountResponseSchema = z.object({
 
 export const AccountUpdateRequestSchema = z
   .object({
+    // The account on the page, as in onboarding. Optional because pages that were open
+    // before this field existed do not send it.
+    userId: EntityIdSchema.optional(),
     level: UserLevelSchema.optional(),
     timeZone: TimeZoneSchema.optional(),
   })

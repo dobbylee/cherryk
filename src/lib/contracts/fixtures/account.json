@@ -11,14 +11,19 @@
   "accountUpdateRequests": [
     { "level": "intermediate" },
     { "timeZone": "Europe/Paris" },
-    { "level": "lower_intermediate", "timeZone": "Europe/Paris" }
+    { "level": "lower_intermediate", "timeZone": "Europe/Paris" },
+    { "userId": "1", "timeZone": "Europe/Paris" }
   ],
   "invalidAccountUpdateRequests": [
     {},
     { "level": "advanced" },
     { "level": null, "timeZone": "Europe/Paris" },
     { "level": "beginner", "timeZone": "" },
-    { "level": "beginner", "timeZone": 9 }
+    { "level": "beginner", "timeZone": 9 },
+    { "userId": "1" },
+    { "userId": 1, "level": "beginner" },
+    { "userId": "", "level": "beginner" },
+    { "userId": null, "level": "beginner" }
   ],
   "onboardingRequest": {
     "userId": "1",

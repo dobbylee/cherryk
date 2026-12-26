@@ -154,6 +154,25 @@ class AccountEndpointIntegrationTest(
     }
 
     @Test
+    fun `an update for an account that is not signed in changes neither account`() {
+        val device = signIn()
+        val shownUserId = createUser()
+        val userIds = listOf(device.session.userId, shownUserId)
+        val before = userIds.map(::accountRow)
+
+        assertAnswer(
+            409,
+            """{"error":{"code":"account_changed",""" +
+                """"message":"You are now signed in with a different account. Nothing was saved."}}""",
+            write("PATCH", ACCOUNT, device, """{"userId":"$shownUserId","timeZone":"Asia/Seoul"}"""),
+        )
+        assertEquals(before, userIds.map(::accountRow))
+
+        val saved = write("PATCH", ACCOUNT, device, """{"userId":"${device.session.userId}","timeZone":"Asia/Seoul"}""")
+        assertEquals(listOf("beginner", "Asia/Seoul"), saved.settings())
+    }
+
+    @Test
     fun `the device list holds the learner's own devices and marks the current one`() {
         val userId = createUser()
         val signedInAt = clock.instant().truncatedTo(ChronoUnit.MICROS)

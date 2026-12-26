@@ -6,23 +6,29 @@ import io.github.dobbylee.cherryk.application.auth.SignedInPrincipal
 import io.github.dobbylee.cherryk.domain.user.UserLevel
 import tools.jackson.databind.JsonNode
 
-/** Changes at least one setting. The service checks that the time zone exists. */
+/**
+ * Changes at least one setting. The service checks that the time zone exists. [userId] is the
+ * account that the page shows; pages from before this field do not send it.
+ */
 data class AccountUpdateRequest(
     val level: UserLevel?,
     val timeZone: String?,
+    val userId: String? = null,
 ) {
     companion object {
         fun fromJson(payload: JsonNode): AccountUpdateRequest? {
             val level = payload.levelValue()
             val timeZone = payload.textValue("timeZone")
+            val userId = payload.textValue("userId")?.takeIf(USER_ID::matches)
             if (
                 (level == null && timeZone == null) ||
                 (level == null && payload.has("level")) ||
-                (timeZone == null && payload.has("timeZone"))
+                (timeZone == null && payload.has("timeZone")) ||
+                (userId == null && payload.has("userId"))
             ) {
                 return null
             }
-            return AccountUpdateRequest(level, timeZone)
+            return AccountUpdateRequest(level, timeZone, userId)
         }
     }
 }
