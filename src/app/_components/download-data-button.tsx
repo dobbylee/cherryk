@@ -16,10 +16,18 @@ const MESSAGES: Partial<Record<DownloadStatus, string>> = {
     "You’ve asked for this file several times in the last hour. Please try again later.",
 };
 
+/**
+ * onBusyChange lets the page hold back a deletion: the file is saved only while the
+ * account still exists, so deleting it meanwhile would lose the copy.
+ */
 export function DownloadDataButton({
+  disabled = false,
+  onBusyChange,
   session: { endSessionOn401, isStillSignedInAs },
   userId,
 }: {
+  disabled?: boolean;
+  onBusyChange: (isBusy: boolean) => void;
   session: AuthSession;
   userId: string;
 }) {
@@ -27,6 +35,7 @@ export function DownloadDataButton({
 
   async function handleDownload() {
     setStatus("loading");
+    onBusyChange(true);
     try {
       const file = await exportAccountData();
       // Checked last, so that another account's data is never saved as this one's.
@@ -42,6 +51,8 @@ export function DownloadDataButton({
           error instanceof ApiRequestError && error.code === "rate_limited";
         setStatus(isLimited ? "limited" : "error");
       }
+    } finally {
+      onBusyChange(false);
     }
   }
 
@@ -49,7 +60,7 @@ export function DownloadDataButton({
     <div className="grid justify-items-start gap-2">
       <button
         className="button-secondary"
-        disabled={status === "loading"}
+        disabled={disabled || status === "loading"}
         onClick={() => void handleDownload()}
         type="button"
       >

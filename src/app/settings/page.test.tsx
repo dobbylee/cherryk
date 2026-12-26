@@ -206,6 +206,31 @@ describe("SettingsPage", () => {
     expect(saved).toHaveLength(1);
   });
 
+  it("does not delete the account while its data is being downloaded", async () => {
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => "blob:1"),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue();
+    let finish: (response: Response) => void = () => {};
+    answers[EXPORT] = () => new Promise((resolve) => (finish = resolve));
+    const deleteButton = () =>
+      screen.getByRole("button", { name: "Permanently delete my account" });
+    await openSettings();
+    press("Download my data");
+    press("Delete my account");
+    const input = screen.getByLabelText("Type DELETE to confirm");
+    fireEvent.change(input, { target: { value: "DELETE" } });
+    expect(deleteButton()).toHaveProperty("disabled", true);
+    fireEvent.submit(input);
+    expect(requestsTo(DELETION)).toEqual([]);
+
+    finish(new Response('{"schemaVersion":1}'));
+    await waitFor(() =>
+      expect(deleteButton()).toHaveProperty("disabled", false),
+    );
+  });
+
   it.each(["", '{"schemaVersion":1,"corrections":[{"id":"1"}'])(
     "does not save an incomplete file: %j",
     async (truncated) => {

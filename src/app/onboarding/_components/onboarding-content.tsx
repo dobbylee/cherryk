@@ -1,4 +1,4 @@
-import { DownloadDataButton } from "@/app/_components/download-data-button";
+import { useState } from "react";
 import { LogoMark } from "@/app/_components/icons";
 import { SessionMessage } from "@/app/_components/session-message";
 import { useAccountDeletion } from "@/app/_hooks/use-account-deletion";
@@ -23,6 +23,8 @@ export function OnboardingContent({
   const onboarding = useOnboarding(user, session);
   const { deletionReason, returnedFrom, returnToForm } = onboarding;
   const deletion = useAccountDeletion(user.id, refresh);
+  // Kept here because a download goes on when someone leaves the confirmation.
+  const [isDownloading, setIsDownloading] = useState(false);
   const isBusy = status === "loading" || onboarding.isSaving;
 
   return (
@@ -73,32 +75,20 @@ export function OnboardingContent({
               // The email is only available after onboarding.
               accountName={user.displayName || "Unnamed account"}
               deletion={deletion}
+              isDownloading={isDownloading}
+              onDownloadingChange={setIsDownloading}
               onBack={() => {
                 deletion.clearMessage();
                 returnToForm();
               }}
               reason={deletionReason}
+              session={session}
+              userId={user.id}
             />
           ) : (
             <OnboardingForm isBusy={isBusy} onboarding={onboarding} />
           )}
         </div>
-
-        <section
-          aria-labelledby="onboarding-data-title"
-          className="surface-card grid gap-3 p-5 sm:p-6"
-        >
-          <div>
-            <h2 className="text-sm font-bold" id="onboarding-data-title">
-              Your data
-            </h2>
-            <p className="mt-1 text-sm leading-6 text-[var(--muted)]">
-              Get a copy of your account, learning, and sign-in records at any
-              time.
-            </p>
-          </div>
-          <DownloadDataButton session={session} userId={user.id} />
-        </section>
 
         {deletionReason ? null : (
           <CancelSection

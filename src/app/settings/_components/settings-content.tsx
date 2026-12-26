@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AppHeader } from "@/app/_components/app-header";
 import { DownloadDataButton } from "@/app/_components/download-data-button";
 import { SessionMessage } from "@/app/_components/session-message";
@@ -23,6 +24,7 @@ export function SettingsContent({
   const { message, messageTone, refresh, status } = session;
   const settings = useAccountSettings(user.id, session);
   const deletion = useAccountDeletion(user.id, refresh);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   return (
     <main className="app-shell">
@@ -49,13 +51,19 @@ export function SettingsContent({
           id="download-title"
           title="Download your data"
         >
-          <DownloadDataButton session={session} userId={user.id} />
+          <DownloadDataButton
+            disabled={deletion.isBusy}
+            onBusyChange={setIsDownloading}
+            session={session}
+            userId={user.id}
+          />
         </SettingsSection>
         <DeleteAccountSection
           accountName={
             settings.account?.email ?? user.displayName ?? "Unnamed account"
           }
           deletion={deletion}
+          isDownloading={isDownloading}
         />
       </div>
     </main>

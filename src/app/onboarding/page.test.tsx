@@ -28,9 +28,10 @@ const newUser = {
 const ME = "GET /api/v1/auth/me";
 const ONBOARDING = "POST /api/v1/account/onboarding";
 const DELETION = "POST /api/v1/account/deletion";
+const EXPORT = "POST /api/v1/account/export";
 const LOGOUT = "POST /api/auth/logout";
 
-let answers: Record<string, () => Response>;
+let answers: Record<string, () => Response | Promise<Response>>;
 let requests: { route: string; body: unknown }[];
 
 const noContent = () => new Response(null, { status: 204 });
@@ -74,6 +75,7 @@ describe("OnboardingPage", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("sends the level, the browser time zone, and the age answer", async () => {
@@ -189,6 +191,64 @@ describe("OnboardingPage", () => {
       { confirmation: "DELETE", userId: newUser.id },
     ]);
     expect(requestsTo(ONBOARDING)).toEqual([]);
+  });
+
+  it.each(["cancel", "under 14"])(
+    "offers a copy of the data only before a deletion: %s",
+    async (way) => {
+      const createObjectURL = vi.fn(() => "blob:1");
+      Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue();
+      answers[EXPORT] = () => new Response('{"schemaVersion":1}');
+      await openForm();
+      const download = () =>
+        screen.queryByRole("button", { name: "Download my data" });
+      expect(download()).toBeNull();
+
+      if (way === "cancel") {
+        press("Cancel and delete account");
+      } else {
+        choose("I am under 14");
+        press("Continue");
+      }
+      press("Download my data");
+      expect(
+        await screen.findByText(/is ready in your downloads/),
+      ).toBeTruthy();
+      expect(createObjectURL).toHaveBeenCalledOnce();
+      expect(requestsTo(DELETION)).toEqual([]);
+
+      press(way === "cancel" ? "Keep my account" : "No, go back");
+      expect(download()).toBeNull();
+    },
+  );
+
+  it("does not delete the account while its data is being downloaded", async () => {
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => "blob:1"),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue();
+    let finish: (response: Response) => void = () => {};
+    answers[EXPORT] = () => new Promise((resolve) => (finish = resolve));
+    const deleteButton = () =>
+      screen.getByRole("button", { name: "Permanently delete my account" });
+    await openForm();
+    press("Cancel and delete account");
+    press("Download my data");
+    expect(deleteButton()).toHaveProperty("disabled", true);
+
+    // The download goes on after leaving, so coming back must not allow it either.
+    press("Keep my account");
+    press("Cancel and delete account");
+    expect(deleteButton()).toHaveProperty("disabled", true);
+    fireEvent.submit(deleteButton());
+    expect(requestsTo(DELETION)).toEqual([]);
+
+    finish(new Response('{"schemaVersion":1}'));
+    await waitFor(() =>
+      expect(deleteButton()).toHaveProperty("disabled", false),
+    );
   });
 
   it("cancels only after a confirmation and keeps the answers on the way back", async () => {

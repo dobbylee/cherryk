@@ -9,9 +9,11 @@ const CONFIRMATION = "DELETE";
 export function DeleteAccountSection({
   accountName,
   deletion,
+  isDownloading,
 }: {
   accountName: string;
   deletion: AccountDeletion;
+  isDownloading: boolean;
 }) {
   const [isConfirming, setIsConfirming] = useState(false);
   const [typed, setTyped] = useState("");
@@ -52,7 +54,7 @@ export function DeleteAccountSection({
       {isConfirming ? (
         <AccountDeletionForm
           accountName={accountName}
-          canDelete={typed.trim() === CONFIRMATION}
+          canDelete={typed.trim() === CONFIRMATION && !isDownloading}
           cancelLabel="Keep my account"
           deletion={deletion}
           onCancel={handleCancel}
