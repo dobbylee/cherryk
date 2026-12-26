@@ -275,14 +275,14 @@ describe("SettingsPage", () => {
     const check = await screen.findByRole("button", { name: "Check again" });
     expect(screen.getByText(/doesn’t appear to be deleted yet/)).toBeTruthy();
     expect(screen.queryByText(/hasn’t been deleted/)).toBeNull();
-    expect(document.activeElement).toBe(check);
+    await waitFor(() => expect(document.activeElement).toBe(check));
     expect(
       screen.queryByRole("button", { name: "Permanently delete my account" }),
     ).toBeNull();
 
     fireEvent.click(check);
     const message = await screen.findByText(/still appears to be there/);
-    expect(document.activeElement).toBe(message);
+    await waitFor(() => expect(document.activeElement).toBe(message));
     expect(requestsTo(DELETION)).toHaveLength(1);
 
     // The first request did delete the account, only later.
@@ -331,7 +331,7 @@ describe("SettingsPage", () => {
     const notice = await screen.findByText(
       /different account\. Nothing was deleted\./,
     );
-    expect(document.activeElement).toBe(notice);
+    await waitFor(() => expect(document.activeElement).toBe(notice));
     expect(await screen.findByText("other@example.com")).toBeTruthy();
     expect(screen.queryByLabelText("Type DELETE to confirm")).toBeNull();
     expect(requestsTo(DELETION).map(({ body }) => body)).toEqual([

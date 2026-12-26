@@ -252,7 +252,7 @@ describe("OnboardingPage", () => {
     const notice = await screen.findByText(
       /different account\. Nothing was saved\./,
     );
-    expect(document.activeElement).toBe(notice);
+    await waitFor(() => expect(document.activeElement).toBe(notice));
     expect(
       screen.getByRole("heading", { name: "Welcome, Other" }),
     ).toBeTruthy();
@@ -291,7 +291,7 @@ describe("OnboardingPage", () => {
     expect(logout()).toHaveProperty("disabled", true);
     const check = await screen.findByRole("button", { name: "Check again" });
     expect(logout()).toHaveProperty("disabled", true);
-    expect(document.activeElement).toBe(check);
+    await waitFor(() => expect(document.activeElement).toBe(check));
   });
 
   it.each([
