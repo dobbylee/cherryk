@@ -24,7 +24,12 @@ vi.mock("@/lib/api/learning", () => ({
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 const rhythm = fixtures.learningRhythmResponse;
-const user = { id: "42", displayName: "Learner", level: "beginner" };
+const user = {
+  id: "42",
+  displayName: "Learner",
+  level: "beginner",
+  timeZone: null as string | null,
+};
 function session(currentUser: typeof user | null = user) {
   mocks.useAuthSession.mockReturnValue({
     user: currentUser,
@@ -32,6 +37,17 @@ function session(currentUser: typeof user | null = user) {
     signIn: vi.fn(),
     signOut: vi.fn(),
     message: null,
+  });
+}
+/** Only the question for the device's own zone gets [timeZone] as the answer. */
+function stubDeviceZone(timeZone: string) {
+  const Original = Intl.DateTimeFormat;
+  vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (
+    ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
+  ) {
+    return args.length
+      ? new Original(...args)
+      : ({ resolvedOptions: () => ({ timeZone }) } as Intl.DateTimeFormat);
   });
 }
 function deferred<T>() {
@@ -156,37 +172,98 @@ describe("home learning rhythm", () => {
     );
   });
 
-  it("refreshes on returning to the page and when the local day or zone changes", async () => {
+  it("refreshes on returning and at midnight in the account's time zone", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-09-29T12:00:00Z"));
-    let zone = "Asia/Seoul";
-    vi.spyOn(Intl, "DateTimeFormat").mockImplementation(
-      () =>
-        ({
-          resolvedOptions: () => ({ timeZone: zone }),
-        }) as Intl.DateTimeFormat,
-    );
+    // Two minutes before midnight in New York, and in the middle of the day in Korea.
+    vi.setSystemTime(new Date("2026-09-29T03:58:00Z"));
+    session({ ...user, timeZone: "America/New_York" });
+    mocks.fetchLearningRhythm.mockResolvedValue({
+      ...rhythm,
+      timeZone: "America/New_York",
+    });
     render(<HomePage />);
     await screen.findByText("Today complete");
-    expect(mocks.fetchLearningRhythm.mock.calls[0][0]).toBe("Asia/Seoul");
+    expect(mocks.fetchLearningRhythm.mock.calls[0][0]).toBe("America/New_York");
+
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
     });
     await waitFor(() =>
       expect(mocks.fetchLearningRhythm).toHaveBeenCalledTimes(2),
     );
-    vi.setSystemTime(new Date("2026-09-30T12:00:00Z"));
+    await screen.findByText("Today complete");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(mocks.fetchLearningRhythm).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
     });
     expect(mocks.fetchLearningRhythm).toHaveBeenCalledTimes(3);
-    zone = "America/Los_Angeles";
+  });
+
+  it("asks again when the answer arrives after midnight", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-29T03:59:50Z"));
+    session({ ...user, timeZone: "America/New_York" });
+    const answer = { ...rhythm, timeZone: "America/New_York" };
+    const late = deferred<typeof rhythm>();
+    mocks.fetchLearningRhythm.mockResolvedValue(answer);
+    mocks.fetchLearningRhythm.mockReturnValueOnce(late.promise);
+    render(<HomePage />);
+    vi.setSystemTime(new Date("2026-09-29T04:00:05Z"));
+    await act(async () => late.resolve(answer));
+    expect(mocks.fetchLearningRhythm).toHaveBeenCalledTimes(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
-    expect(mocks.fetchLearningRhythm).toHaveBeenLastCalledWith(
-      zone,
-      expect.any(AbortSignal),
+    expect(mocks.fetchLearningRhythm).toHaveBeenCalledTimes(2);
+  });
+
+  it("follows the time zone of the answer when it was changed elsewhere", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Two minutes before midnight in Kathmandu only.
+    vi.setSystemTime(new Date("2026-09-29T18:13:00Z"));
+    session({ ...user, timeZone: "America/New_York" });
+    mocks.fetchLearningRhythm.mockResolvedValue({
+      ...rhythm,
+      timeZone: "Asia/Kathmandu",
+    });
+    render(<HomePage />);
+    expect(await screen.findByText(/Asia\/Kathmandu/)).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(mocks.fetchLearningRhythm).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(mocks.fetchLearningRhythm).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for the time zone of the device while the account has none", async () => {
+    stubDeviceZone("Europe/Paris");
+    render(<HomePage />);
+    await screen.findByText("Today complete");
+    expect(mocks.fetchLearningRhythm.mock.calls[0][0]).toBe("Europe/Paris");
+  });
+
+  it.each([
+    ["America/New_York", true],
+    ["Asia/Seoul", false],
+    // Another name for the same local time is no reason to change anything.
+    ["Asia/Tokyo", false],
+    ["Etc/Unknown", false],
+  ])("with the device in %s mentions another time: %s", async (zone, shown) => {
+    stubDeviceZone(zone);
+    session({ ...user, timeZone: "Asia/Seoul" });
+    render(<HomePage />);
+    const change = await screen.findByRole("link", {
+      name: "Change your time zone",
+    });
+    expect(change.getAttribute("href")).toBe("/settings");
+    expect(screen.queryByText(/device is on a different time/) !== null).toBe(
+      shown,
     );
   });
 });

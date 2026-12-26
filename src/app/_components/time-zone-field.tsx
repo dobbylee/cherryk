@@ -2,10 +2,12 @@ import { describeLocalTime, timeZoneGroups } from "@/lib/timeZones";
 
 export function TimeZoneField({
   disabled,
+  note,
   onChange,
   value,
 }: {
   disabled: boolean;
+  note?: string;
   onChange: (timeZone: string) => void;
   value: string | null;
 }) {
@@ -45,7 +47,7 @@ export function TimeZoneField({
         id="time-zone-help"
       >
         {localTime ? `It’s ${localTime} there now. ` : ""}
-        Choose a city that shares your local time.
+        Choose a city that shares your local time.{note ? ` ${note}` : ""}
       </p>
     </div>
   );

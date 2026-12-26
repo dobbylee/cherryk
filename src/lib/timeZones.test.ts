@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   browserTimeZone,
   describeLocalTime,
+  localDate,
   timeZoneGroups,
 } from "./timeZones";
 
@@ -57,5 +58,14 @@ describe("time zones", () => {
       /^Saturday.*12:30\sAM$/,
     );
     expect(describeLocalTime("Mars/Base", now)).toBeNull();
+  });
+
+  it("gives the date in a zone and falls back to the device for an unknown one", () => {
+    const now = new Date("2026-12-25T23:30:00Z");
+    expect(localDate("Asia/Seoul", now)).toBe("2026-12-26");
+    expect(localDate("America/New_York", now)).toBe("2026-12-25");
+    const here = now.toLocaleDateString("en-CA");
+    expect(localDate("Mars/Base", now)).toBe(here);
+    expect(localDate(null, now)).toBe(here);
   });
 });

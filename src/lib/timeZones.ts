@@ -46,6 +46,25 @@ export function timeZoneGroups(selected: string | null): TimeZoneGroup[] {
     .sort((a, b) => a.region.localeCompare(b.region, "en"));
 }
 
+/** The date there, or of this device when the browser does not know the zone. */
+export function localDate(timeZone: string | null, now: Date): string {
+  try {
+    return now.toLocaleDateString("en-CA", {
+      timeZone: timeZone ?? undefined,
+    });
+  } catch {
+    return now.toLocaleDateString("en-CA");
+  }
+}
+
+/** False when either time is unknown, so that nobody is asked to change a right setting. */
+export function deviceTimeDiffersFrom(timeZone: string, now: Date): boolean {
+  const deviceZone = browserTimeZone();
+  const deviceTime = deviceZone && describeLocalTime(deviceZone, now);
+  const time = describeLocalTime(timeZone, now);
+  return Boolean(deviceTime && time && deviceTime !== time);
+}
+
 /** Null when this browser does not know the zone. */
 export function describeLocalTime(timeZone: string, now: Date): string | null {
   try {

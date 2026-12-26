@@ -48,8 +48,9 @@ export default function PrivacyPage() {
             after OCR, correction results and explanations, how each mistake is
             classified (for example, as a particle or spacing mistake), learning
             tags, quiz answers and progress, and the times of completed learning
-            activities. Your browser’s time zone is used to calculate local
-            learning days and streaks.
+            activities. For each activity, CherryK also saves the date and the
+            time zone you had chosen, to show your learning days and streak.
+            Changing your time zone does not change past days.
           </li>
           <li>
             <strong>Service usage:</strong> daily correction and OCR usage

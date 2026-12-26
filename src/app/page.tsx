@@ -144,7 +144,7 @@ function LearnerDashboard({ user }: { user: AuthUser }) {
           </div>
         </div>
 
-        <LearningRhythmCard key={user.id} />
+        <LearningRhythmCard key={user.id} timeZone={user.timeZone} />
       </section>
 
       <section aria-labelledby="practice-tools-title" className="pt-2">

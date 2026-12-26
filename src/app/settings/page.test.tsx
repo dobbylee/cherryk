@@ -105,6 +105,9 @@ describe("SettingsPage", () => {
       userId: "1",
       timeZone: "Asia/Tokyo",
     });
+    expect(
+      screen.getByText(/Past learning days stay as they are/),
+    ).toBeTruthy();
     expect(select.value).toBe("Asia/Kolkata");
   });
 

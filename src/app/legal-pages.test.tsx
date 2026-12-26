@@ -27,6 +27,8 @@ describe("legal pages and footer", () => {
     expect(markup).toContain("Google account identifier");
     expect(markup).toContain("does not persist the original image");
     expect(markup).toContain("NAVER Cloud CLOVA OCR");
+    expect(markup).toContain("the time zone you had chosen");
+    expect(markup).not.toContain("browser’s time zone");
     expect(markup).toContain("Korea region");
     expect(markup).toContain("Oracle Corporation · Chuncheon, South Korea");
     expect(markup).toContain("Nginx and OCI security access metadata");

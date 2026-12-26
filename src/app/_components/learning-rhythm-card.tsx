@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useLearningRhythm } from "@/app/_hooks/use-learning-rhythm";
+import { deviceTimeDiffersFrom } from "@/lib/timeZones";
 import { StreakIcon } from "./icons";
 
-export function LearningRhythmCard() {
-  const { state, retry } = useLearningRhythm();
+export function LearningRhythmCard({ timeZone }: { timeZone: string | null }) {
+  const { state, retry } = useLearningRhythm(timeZone);
   const data = state.status === "ready" ? state.data : null;
   const activeToday = data?.days[6].active;
 
@@ -101,8 +103,21 @@ export function LearningRhythmCard() {
             A saved correction or quiz answer counts as a learning day.
           </p>
           <p className="mt-1 break-words text-xs text-[var(--muted-light)]">
-            Your time zone: {data.timeZone.replaceAll("_", " ")}
+            Your time zone: {data.timeZone.replaceAll("_", " ")}{" "}
+            <Link
+              aria-label="Change your time zone"
+              className="text-link"
+              href="/settings"
+            >
+              Change
+            </Link>
           </p>
+          {deviceTimeDiffersFrom(data.timeZone, new Date()) ? (
+            <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
+              Your device is on a different time. If you moved, change your time
+              zone.
+            </p>
+          ) : null}
         </div>
       ) : null}
     </article>

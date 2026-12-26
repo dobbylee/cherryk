@@ -71,6 +71,7 @@ export function AccountSections({
           />
           <TimeZoneField
             disabled={isSaving}
+            note="Past learning days stay as they are when you change this."
             onChange={(timeZone) => change({ timeZone })}
             value={settings.timeZone}
           />
